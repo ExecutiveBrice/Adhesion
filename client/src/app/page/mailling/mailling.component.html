@@ -27,7 +27,7 @@
                 }
               }
               <button type='button'
-              class="btn btn-primary alod btn-independent" [attr.aria-expanded]="activite_bouton" (click)="activite_bouton = !activite_bouton">Activités de 2025/2026</button>
+              class="btn btn-primary alod btn-independent" [attr.aria-expanded]="activite_bouton" (click)="activite_bouton = !activite_bouton">Activités de 2026/2027</button>
 
               @if ( activite_bouton){
                 @for (groupe of activiteListe.controls | orderObjectBy:"value.ordre":false;track $index){
@@ -44,7 +44,7 @@
                 }
               }
               <button type='button'
-              class="btn btn-primary alod btn-independent" [attr.aria-expanded]="activiteNm1_bouton" (click)="activiteNm1_bouton = !activiteNm1_bouton">Activités de 2026/2027</button>
+              class="btn btn-primary alod btn-independent" [attr.aria-expanded]="activiteNm1_bouton" (click)="activiteNm1_bouton = !activiteNm1_bouton">Activités de 2025/2026</button>
 
               @if ( activiteNm1_bouton){
                 @for (groupe of activiteNm1Liste.controls | orderObjectBy:"value.ordre":false;track $index){
