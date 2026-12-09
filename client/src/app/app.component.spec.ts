@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject } from 'rxjs';
@@ -10,6 +10,8 @@ import { PwaService } from './_services/pwa.service';
 import { ToastService } from './_services/toast.service';
 import { TokenStorageService } from './_services/token-storage.service';
 import { LoginPageService } from './_services/login-page.service';
+import { ShopApiService } from './shop/services/shop-api.service';
+import { ShopOrderDto } from './shop/models/shop.models';
 
 @Component({ template: '' })
 class HeaderTestPage {}
@@ -19,14 +21,18 @@ describe('Navigation du bandeau', () => {
   let router: Router;
   let storage: jasmine.SpyObj<TokenStorageService>;
   let sessionChanges: Subject<StorageEvent>;
+  let shopApi: jasmine.SpyObj<ShopApiService>;
 
   beforeEach(async () => {
     sessionChanges = new Subject();
-    storage = jasmine.createSpyObj('TokenStorageService', ['getToken', 'getUser'], {
+    storage = jasmine.createSpyObj('TokenStorageService', ['getToken', 'getUser', 'isTokenExpired'], {
       sessionChanges$: sessionChanges
     });
     storage.getToken.and.returnValue('access-token');
+    storage.isTokenExpired.and.returnValue(false);
     storage.getUser.and.returnValue({ username: 'admin@example.org', roles: ['ROLE_ADMIN', 'ROLE_ENCADRANT'] });
+    shopApi = jasmine.createSpyObj('ShopApiService', ['orders']);
+    shopApi.orders.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [
@@ -37,10 +43,11 @@ describe('Navigation du bandeau', () => {
         ]),
         { provide: TokenStorageService, useValue: storage },
         { provide: AuthService, useValue: { logout: () => of(null) } },
-        { provide: ParamService, useValue: { isClose: () => of(false) } },
+        { provide: ParamService, useValue: { isClose: () => of(false), getAllBoolean: () => of([]), showBoutique: signal(true) } },
         { provide: ParamTransmissionService, useValue: {} },
         { provide: PwaService, useValue: { canInstall: () => false, showIosInstallHint: () => false } },
-        { provide: ToastService, useValue: { toasts: [] } }
+        { provide: ToastService, useValue: { toasts: [] } },
+        { provide: ShopApiService, useValue: shopApi }
       ]
     });
     router = TestBed.inject(Router);
@@ -50,37 +57,36 @@ describe('Navigation du bandeau', () => {
     await fixture.whenStable();
   });
 
-  it('affiche le titre de la route et ferme le menu à la navigation', async () => {
-    expect(fixture.nativeElement.querySelector('.navbar-page-title').textContent).toBe('Reporting');
-    fixture.nativeElement.querySelector('.navbar-toggler').click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.isCollapsed).toBeFalse();
+  it('affiche directement les raccourcis avec leur picto et indique la page active', async () => {
+    const nav: HTMLElement = fixture.nativeElement.querySelector('nav');
+    const reporting: HTMLAnchorElement = nav.querySelector('a[href="/reporting"]')!;
+    const seances: HTMLAnchorElement = nav.querySelector('a[href="/seances"]')!;
+    expect(nav.querySelector('.navbar-toggler, .navbar-collapse, .navbar-backdrop')).toBeNull();
+    expect(reporting.querySelector('fa-icon svg')).not.toBeNull();
+    expect(reporting.getAttribute('aria-label')).toBe('Reporting');
+    expect(reporting.getAttribute('aria-current')).toBe('page');
+    expect(seances.querySelector('fa-icon svg')).not.toBeNull();
+    expect(seances.getAttribute('aria-label')).toBe('Séances');
+
     await router.navigateByUrl('/seances');
     fixture.detectChanges();
-    expect(fixture.componentInstance.isCollapsed).toBeTrue();
-    expect(fixture.nativeElement.querySelector('.navbar-page-title').textContent).toBe('Séances');
-    expect(fixture.nativeElement.querySelector('.navbar-backdrop')).toBeNull();
+    await fixture.whenStable();
+    expect(reporting.hasAttribute('aria-current')).toBeFalse();
+    expect(seances.getAttribute('aria-current')).toBe('page');
   });
 
-  it('ferme le menu avec Échap et rend le focus au bouton Menu', () => {
-    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.navbar-toggler');
-    const focus = spyOn(toggle, 'focus');
-    toggle.click();
-    fixture.detectChanges();
-    fixture.nativeElement.querySelector('nav').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    fixture.detectChanges();
-    expect(fixture.componentInstance.isCollapsed).toBeTrue();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(focus).toHaveBeenCalled();
-  });
+  it('masque Mes commandes sans historique et l’affiche après la première commande', async () => {
+    expect(fixture.nativeElement.querySelector('a[href="/boutique/commandes"]')).toBeNull();
 
-  it('ferme le menu en cliquant sur le fond', () => {
-    fixture.nativeElement.querySelector('.navbar-toggler').click();
+    shopApi.orders.and.returnValue(of([{ status: 'PENDING_PAYMENT' } as ShopOrderDto]));
+    await router.navigateByUrl('/seances');
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.navbar-backdrop').click();
+    expect(fixture.nativeElement.querySelector('a[href="/boutique/commandes"] fa-icon')).not.toBeNull();
+
+    storage.getToken.and.returnValue(null);
+    await router.navigateByUrl('/login');
     fixture.detectChanges();
-    expect(fixture.componentInstance.isCollapsed).toBeTrue();
-    expect(fixture.nativeElement.querySelector('.navbar-backdrop')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/boutique/commandes"]')).toBeNull();
   });
 
   it('partage les boutons connexion et inscription avec la page de connexion', async () => {
@@ -88,13 +94,24 @@ describe('Navigation du bandeau', () => {
     fixture.detectChanges();
     const buttons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll('.navbar-login-actions button');
     expect(buttons.length).toBe(2);
-    expect(fixture.nativeElement.querySelector('.navbar-toggler')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.navbar-nav')).toBeNull();
     buttons[1].click();
     fixture.detectChanges();
     expect(TestBed.inject(LoginPageService).view()).toBe('inscription');
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     buttons[0].click();
     expect(TestBed.inject(LoginPageService).view()).toBe('connexion');
+  });
+
+  it('affiche la boutique et le panier à côté de la connexion sur l’accueil public', async () => {
+    storage.getToken.and.returnValue(null);
+    await router.navigateByUrl('/login');
+    fixture.detectChanges();
+    const actions: HTMLElement = fixture.nativeElement.querySelector('.navbar-login-actions');
+
+    expect(actions.querySelector('a[href="/boutique"] fa-icon')).not.toBeNull();
+    expect(actions.querySelector('a[href="/boutique/panier"] fa-icon')).not.toBeNull();
+    expect(actions.querySelectorAll('button').length).toBe(2);
   });
 
   it('efface les droits du bandeau lorsque la session expire', async () => {
@@ -128,7 +145,7 @@ describe('Déconnexion depuis une page protégée', () => {
   beforeEach(() => {
     revocation = new Subject();
     sessionChanges = new Subject();
-    storage = jasmine.createSpyObj('TokenStorageService', ['getToken', 'getUser', 'signOut'], {
+    storage = jasmine.createSpyObj('TokenStorageService', ['getToken', 'getUser', 'signOut', 'isTokenExpired'], {
       sessionChanges$: sessionChanges
     });
     storage.getToken.and.returnValue('access-token');
@@ -144,9 +161,10 @@ describe('Déconnexion depuis une page protégée', () => {
         provideRouter([]),
         { provide: TokenStorageService, useValue: storage },
         { provide: AuthService, useValue: { logout } },
-        { provide: ParamService, useValue: { isClose: () => of(false) } },
+        { provide: ParamService, useValue: { isClose: () => of(false), getAllBoolean: () => of([]), showBoutique: signal(false) } },
         { provide: ParamTransmissionService, useValue: {} },
         { provide: PwaService, useValue: {} },
+        { provide: ShopApiService, useValue: { orders: () => of([]) } },
         { provide: ToastService, useValue: {} }
       ]
     });
@@ -159,8 +177,7 @@ describe('Déconnexion depuis une page protégée', () => {
     expect(component.showAdmin).toBeTrue();
   });
 
-  it('affiche la connexion sans attendre le serveur et efface le menu connecté', () => {
-    component.isCollapsed = false;
+  it('affiche la connexion sans attendre le serveur et efface les droits de la session', () => {
     component.logout();
     expect(logout).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith(['/login'], { replaceUrl: true });
@@ -169,7 +186,6 @@ describe('Déconnexion depuis une page protégée', () => {
     expect(component.showProf).toBeFalse();
     expect(component.showSeances).toBeFalse();
     expect(component.username).toBeUndefined();
-    expect(component.isCollapsed).toBeTrue();
     revocation.next(null);
     revocation.complete();
     expect(navigate).toHaveBeenCalledTimes(1);
