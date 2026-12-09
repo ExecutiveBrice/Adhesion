@@ -112,9 +112,52 @@
     <section ngbAccordionItem="utilisateurs">
       <h2 ngbAccordionHeader><button ngbAccordionButton><span class="admin-section-icon" aria-hidden="true"><fa-icon [icon]="faUserShield"></fa-icon></span><span class="admin-section-heading"><span>Utilisateurs et rôles</span><small>Gérez l’accès et les responsabilités des utilisateurs.</small></span></button></h2>
       <div ngbAccordionCollapse><div ngbAccordionBody><ng-template><div class="admin-section-content"><div class="row g-4">
-        <div class="col-12 col-lg-5"><div class="parameter-card h-100"><h3 class="h5">Impersonnalisation</h3><p class="text-body-secondary">Ouvrez une session à la place d’un utilisateur pour reproduire son expérience.</p><div ngbDropdown class="d-grid" [container]="'body'"><button type="button" class="btn btn-outline-primary" id="dropdownImpersonate" ngbDropdownToggle>Prendre la place d’un utilisateur</button><div ngbDropdownMenu aria-labelledby="dropdownImpersonate">@for (user of usersLite | orderBy:'adherent':false; track user) {<button type="button" ngbDropdownItem (click)="impersonate(user.username)">{{user.adherent}}</button>}</div></div></div></div>
+        <div class="col-12 col-lg-5">
+          <div class="parameter-card h-100">
+            <h3 class="h5">Impersonnalisation</h3>
+            <p class="text-body-secondary">Ouvrez une session à la place d’un utilisateur pour reproduire son expérience.</p>
+            <div ngbDropdown class="d-grid" [container]="'body'" [autoClose]="'outside'"
+              (openChange)="rechercheImpersonnalisation = ''">
+              <button type="button" class="btn btn-outline-primary" id="dropdownImpersonate" ngbDropdownToggle>Prendre la place d’un utilisateur</button>
+              <div ngbDropdownMenu aria-labelledby="dropdownImpersonate" class="impersonnalisation-menu">
+                <div class="p-2 impersonnalisation-recherche">
+                  <input type="search" class="form-control form-control-sm" placeholder="Rechercher par nom ou identifiant"
+                    aria-label="Rechercher un adhérent" [(ngModel)]="rechercheImpersonnalisation">
+                </div>
+                @for (user of utilisateursImpersonnalisation | orderBy:'adherent':false; track user.id) {
+                  <button type="button" ngbDropdownItem (click)="impersonate(user.username)">{{user.adherent || user.username}}</button>
+                } @empty {
+                  <span class="dropdown-item-text text-muted" role="status">Aucun adhérent trouvé</span>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="col-12 col-lg-7"><div class="parameter-card h-100"><h3 class="h5">Rôles des utilisateurs</h3><p class="text-body-secondary">Cochez les utilisateurs auxquels attribuer le rôle, ou décochez-les pour le retirer.</p><div class="roles-utilisateurs-liste">@for (role of rolesUtilisateurs; track role.code) {<app-user-checkbox-dropdown [utilisateurs]="utilisateursSelectionnables" [selection]="selectionsRoles[role.code]" [libelle]="role.libelle" [disabled]="rolesEnCoursDeMiseAJour[role.code] === true" menuContainer="body" (selectionChange)="modifierUtilisateursRole(role.code, $event)"></app-user-checkbox-dropdown>}</div></div></div>
       </div></div></ng-template></div></div>
+    </section>
+
+    <section ngbAccordionItem="newsletter">
+      <h2 ngbAccordionHeader><button ngbAccordionButton><span class="admin-section-icon" aria-hidden="true"><fa-icon [icon]="faWrench"></fa-icon></span><span class="admin-section-heading"><span>Contacts Brevo</span><small>Remplissez la liste Newsletter ALOD avec les adresses des adhérents.</small></span></button></h2>
+      <div ngbAccordionCollapse><div ngbAccordionBody><ng-template><div class="admin-section-content">
+        <p>Ajoute toutes les adresses e-mail valides des adhérents, ou de leur représentant lorsque ce contact est choisi. Les adresses identiques sont regroupées.</p>
+        <p>Les contacts bloqués sont réabonnés. Le déblocage e-mail dans Brevo s’applique aussi aux autres listes du contact.</p>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary" [disabled]="newsletterSyncBusy" (click)="synchroniserNewsletter()">{{ newsletterSyncBusy ? 'Synchronisation / suivi en cours…' : 'Remplir la liste et réabonner les contacts' }}</button>
+          <button type="button" class="btn btn-outline-primary" [disabled]="newsletterSyncBusy" (click)="actualiserSynchronisationNewsletter()">Actualiser le suivi</button>
+        </div>
+        @if (newsletterSync; as sync) {
+          @if (sync.running || sync.total > 0 || sync.ignored > 0 || sync.error) {
+            <div class="alert alert-info mt-3 mb-0" role="status">
+              <p class="mb-1">{{ sync.running ? 'Synchronisation en cours' : sync.error ? 'Synchronisation interrompue' : 'Synchronisation terminée' }} : {{ sync.processed }} / {{ sync.total }} adresses traitées.</p>
+              <p class="mb-0">{{ sync.subscribed }} ajoutées · {{ sync.resubscribed }} réabonnées · {{ sync.alreadySubscribed }} déjà abonnées · {{ sync.ignored }} entrées ignorées (doublons, adresses absentes ou invalides).</p>
+            </div>
+          }
+          @if (sync.unresolved) { <div class="alert alert-warning mt-3 mb-0" role="alert">{{ sync.unresolved }} contacts restent désabonnés de cette liste dans Brevo. Leur réabonnement doit être vérifié dans Brevo.</div> }
+          @if (sync.error) { <div class="alert alert-danger mt-3 mb-0" role="alert">{{ sync.error }}</div> }
+        }
+        @if (newsletterSyncError) { <div class="alert alert-danger mt-3 mb-0" role="alert">{{ newsletterSyncError }}</div> }
+      </div></ng-template></div></div>
     </section>
 
     <section ngbAccordionItem="maintenance">

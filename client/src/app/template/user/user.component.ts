@@ -1,4 +1,6 @@
-import { Component, OnInit, inject, Input } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, Input } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AdherentNewsletterSubscription, MailService } from '../../_services/mail.service';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { Accord, Activite, ActiviteDropDown, Adherent, Adhesion, Document, ERole, Tribu } from '../../models';
 
@@ -15,7 +17,7 @@ import { FileService } from 'src/app/_services/file.service';
 import { TokenStorageService } from 'src/app/_services/token-storage.service';
 import { UserService } from 'src/app/_services/user.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { NgClass, DatePipe } from '@angular/common';
+import { NgClass, NgTemplateOutlet, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
 import { OrderByPipe } from '../../_helpers/sort.pipe';
@@ -26,7 +28,7 @@ import { SimpleFilterPipe } from '../../_helpers/simpleFilter.pipe';
     selector: 'app-user',
     templateUrl: './user.component.html',
     styleUrls: ['./user.component.css'],
-    imports: [FaIconComponent, NgClass, FormsModule, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, DatePipe, OrderByPipe, SimpleFilterPipe]
+    imports: [FaIconComponent, NgClass, NgTemplateOutlet, FormsModule, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, DatePipe, OrderByPipe, SimpleFilterPipe]
 })
 export class UserComponent implements OnInit {
   readonly rolesDisponibles = [
@@ -36,12 +38,21 @@ export class UserComponent implements OnInit {
     { code: ERole.ROLE_MEMBRECA, libelle: 'Membre du CA' },
     { code: ERole.ROLE_COMPTABLE, libelle: 'Comptable' },
     { code: ERole.ROLE_ENCADRANT, libelle: 'Encadrant' },
-    { code: ERole.ROLE_REFERENT, libelle: 'Référent' }
+    { code: ERole.ROLE_REFERENT, libelle: 'Référent' },
+    { code: ERole.ROLE_LOGISTIQUE, libelle: 'Logistique' }
   ];
   private readonly apiViewRefresh = registerApiViewRefresh();
   private toastr = inject(ToastService);
   private adherentService = inject(AdherentService);
   private userService = inject(UserService);
+  private mailService = inject(MailService);
+  private destroyRef = inject(DestroyRef);
+  newsletter?: AdherentNewsletterSubscription;
+  newsletterBusy = false;
+  newsletterError = '';
+  newsletterMessage = '';
+  newsletterNeedsRefresh = false;
+  private newsletterRequest = 0;
   private adhesionService = inject(AdhesionService);
   activiteService = inject(ActiviteService);
   utilService = inject(UtilService);
@@ -85,6 +96,9 @@ export class UserComponent implements OnInit {
   showSecretaire: boolean = false;
   roleEnCours: string | null = null;
   canChangeEmail: boolean = false;
+  accordsLoading = false;
+  accordsError = false;
+  private readonly accordsObligatoires = ['RGPD', 'DroitImage'];
 
   activites: Activite[] = []
 
@@ -103,6 +117,7 @@ export class UserComponent implements OnInit {
 
   windows_width: number = 0;
   ngOnInit(): void {
+    this.initialiserAccords();
 
     this.paramService.getAllBoolean().subscribe({
       next: (data) => {
@@ -134,6 +149,122 @@ export class UserComponent implements OnInit {
     this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
     console.log(this.activites)
     this.fillFiles();
+    this.chargerNewsletter();
+  }
+
+  initialiserAccords(): void {
+    this.adherent.accords ??= [];
+    if (!this.accordsAdherentEnregistres(this.adherent)) {
+      this.adherent.completAdhesion = false;
+      this.adherent.edit = true;
+    }
+    const manquants = this.accordsObligatoires.filter(nom =>
+      !this.adherent.accords.some(accord => accord.nom === nom));
+    if (manquants.length === 0 || this.accordsLoading) return;
+
+    this.accordsLoading = true;
+    this.accordsError = false;
+    this.paramService.getAllText().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: textes => {
+        this.accordsLoading = false;
+        if (manquants.some(nom => !textes.some(texte => texte.paramName === nom && texte.paramValue))) {
+          this.accordsError = true;
+          return;
+        }
+        for (const nom of manquants) {
+          if (this.adherent.accords.some(accord => accord.nom === nom)) continue;
+          const image = nom === 'DroitImage';
+          this.adherent.accords = [...this.adherent.accords, Object.assign(new Accord(), {
+            nom,
+            title: image ? "Droit à l'image" : "Autorisation d'utilisation des données personnelles",
+            text: textes.find(texte => texte.paramName === nom)!.paramValue,
+            etat: true,
+            refusable: image,
+            valide: image ? "J'accepte l'utilisation de mon image" : "J'accepte l'utilisation de mes données personnelles",
+            refus: image ? "Je refuse l'utilisation de mon image" : undefined,
+            datePassage: null
+          })];
+        }
+      },
+      error: () => {
+        this.accordsLoading = false;
+        this.accordsError = true;
+      }
+    });
+  }
+
+  accordsAdherentRenseignes(adherent: Adherent): boolean {
+    return !this.accordsLoading && !this.accordsError && this.accordsObligatoires.every(nom =>
+      adherent.accords?.some(accord => accord.nom === nom && accord.etat != null
+        && (nom !== 'RGPD' || accord.etat === true)));
+  }
+
+  accordsAdherentEnregistres(adherent: Adherent): boolean {
+    return this.accordsAdherentRenseignes(adherent) && this.accordsObligatoires.every(nom =>
+      adherent.accords.some(accord => accord.nom === nom && accord.datePassage != null));
+  }
+
+  get newsletterAvecEmailRepresentant(): boolean {
+    return !!this.adherent?.representant && this.adherent.emailRepresentant === true;
+  }
+
+  chargerNewsletter(): void {
+    const request = ++this.newsletterRequest;
+    if (!this.hasPersistedAdherent() || this.newsletterAvecEmailRepresentant) {
+      this.newsletter = undefined;
+      this.newsletterBusy = false;
+      this.newsletterNeedsRefresh = false;
+      this.newsletterError = '';
+      this.newsletterMessage = '';
+      return;
+    }
+    this.newsletterBusy = true;
+    this.newsletterError = '';
+    this.newsletterMessage = '';
+    this.mailService.getAdherentNewsletter(this.adherent.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: subscription => {
+        if (request !== this.newsletterRequest) return;
+        this.newsletter = subscription;
+        this.newsletterBusy = false;
+        this.newsletterNeedsRefresh = false;
+      },
+      error: error => {
+        if (request !== this.newsletterRequest) return;
+        this.newsletterBusy = false;
+        this.newsletterNeedsRefresh = true;
+        this.newsletterError = error.error?.detail || 'Le statut newsletter est indisponible. Actualisez pour réessayer.';
+      }
+    });
+  }
+
+  modifierNewsletter(subscribed: boolean): void {
+    const subscription = this.newsletter;
+    if (!this.hasPersistedAdherent() || this.newsletterAvecEmailRepresentant || this.newsletterBusy || this.newsletterNeedsRefresh || !subscription?.canModify
+      || subscribed && !subscription.canSubscribe) return;
+    if (subscribed && subscription.status === 'BLOCKED' && !window.confirm(
+      `Réabonner l’adresse ${subscription.email} à la newsletter ? Le déblocage e-mail dans Brevo s’applique aussi aux autres listes auxquelles cette adresse appartient.`)) return;
+    const request = ++this.newsletterRequest;
+    this.newsletterBusy = true;
+    this.newsletterError = '';
+    this.newsletterMessage = '';
+    this.mailService.updateAdherentNewsletter(this.adherent.id, subscribed, subscription.email)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: result => {
+          if (request !== this.newsletterRequest) return;
+          this.newsletter = result;
+          this.newsletterBusy = false;
+          this.newsletterMessage = subscribed
+            ? result.status === 'SUBSCRIBED' ? 'Votre abonnement à la newsletter est enregistré.'
+              : 'Brevo conserve un désabonnement pour cette liste. Contactez le secrétariat pour finaliser le réabonnement.'
+            : 'Vous n’êtes plus abonné à la liste Newsletter ALOD.';
+        },
+        error: error => {
+          if (request !== this.newsletterRequest) return;
+          this.newsletterBusy = false;
+          this.newsletterNeedsRefresh = true;
+          this.newsletterError = error.error?.detail || 'La modification n’a pas pu être confirmée. Actualisez le statut avant de réessayer.';
+        }
+      });
   }
 
   get canManageRoles(): boolean {
@@ -228,6 +359,7 @@ export class UserComponent implements OnInit {
   }
 
   choixActivites(adherent: Adherent) {
+    if (!adherent.completAdhesion || !this.accordsAdherentEnregistres(adherent)) return;
     console.log(this.activitesListe)
     this.utilService.openModalChoixActivite(this.activitesListe, this.showAdmin, this.showSecretaire).then((data) => {
       console.log(data)
@@ -254,6 +386,7 @@ export class UserComponent implements OnInit {
   }
 
   onSubmit(adherent: Adherent): void {
+    if (!this.accordsAdherentRenseignes(adherent)) return;
     console.log(adherent)
     if(adherent.mineur && this.tribu.adherents.length == 1){
       this.toastr.error("Le premier adhérent doit être majeur", 'Erreur')
@@ -302,6 +435,7 @@ export class UserComponent implements OnInit {
         data => {
           this.showSuccess("L'adhérent à bien été mis à jour")
           this.adherent = data;
+          this.chargerNewsletter();
           this.activites = []
           this.activitesListe = []
           this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
@@ -329,6 +463,7 @@ export class UserComponent implements OnInit {
 
 
   choisir(adherent: Adherent, activiteId: number) {
+    if (!adherent.completAdhesion || !this.accordsAdherentEnregistres(adherent)) return;
     this.adhesionService.add(adherent.id, activiteId).subscribe(
       adhesionBdd => {
         this.showSuccess("L'adhésion à bien été ajoutée, veuillez valider les accords en enregistrant l'adhésion")

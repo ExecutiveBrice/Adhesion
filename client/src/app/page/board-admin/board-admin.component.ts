@@ -1,10 +1,12 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MailService, NewsletterSyncProgress } from '../../_services/mail.service';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { UserService } from '../../_services/user.service';
 import { ParamService } from '../../_services/param.service';
 
 import { AgendaGoogleConfiguration, ERole, ParamBoolean, ParamNumber, ParamText, SalleConfiguration, UserLite } from 'src/app/models';
-import { forkJoin } from 'rxjs';
+import { exhaustMap, forkJoin, takeWhile, timer } from 'rxjs';
 import { faCalendarDays, faCircleCheck, faCircleXmark, faFont, faHashtag, faLocationDot, faPlus, faSliders, faTrash, faUserShield, faWrench } from '@fortawesome/free-solid-svg-icons';
 import { AdherentService } from 'src/app/_services/adherent.service';
 import {AuthService} from "../../_services/auth.service";
@@ -20,7 +22,7 @@ import { UserCheckboxDropdownComponent } from '../../template/user-checkbox-drop
 import { UtilisateurSelectionnable } from '../../models/utilisateurSelectionnable';
 
 type RoleUtilisateur = ERole.ROLE_ADMIN | ERole.ROLE_MEMBRECA | ERole.ROLE_BUREAU |
-  ERole.ROLE_SECRETAIRE | ERole.ROLE_COMPTABLE | ERole.ROLE_ENCADRANT;
+  ERole.ROLE_SECRETAIRE | ERole.ROLE_COMPTABLE | ERole.ROLE_ENCADRANT | ERole.ROLE_LOGISTIQUE;
 
 
 @Component({
@@ -36,6 +38,11 @@ export class BoardAdminComponent implements OnInit {
   private paramService = inject(ParamService);
   private userService = inject(UserService);
   private adherentService = inject(AdherentService);
+  private mailService = inject(MailService);
+  private destroyRef = inject(DestroyRef);
+  newsletterSync?: NewsletterSyncProgress;
+  newsletterSyncBusy = false;
+  newsletterSyncError = '';
 
   faCircleXmark = faCircleXmark;
   faCircleCheck = faCircleCheck;
@@ -66,6 +73,7 @@ export class BoardAdminComponent implements OnInit {
   salleMessage = '';
   salleErreur = '';
   usersLite: UserLite[] = [];
+  rechercheImpersonnalisation = '';
   utilisateursSelectionnables: UtilisateurSelectionnable[] = [];
   selectionsRoles: Record<RoleUtilisateur, UtilisateurSelectionnable[]> = {
     [ERole.ROLE_ADMIN]: [],
@@ -73,7 +81,8 @@ export class BoardAdminComponent implements OnInit {
     [ERole.ROLE_BUREAU]: [],
     [ERole.ROLE_SECRETAIRE]: [],
     [ERole.ROLE_COMPTABLE]: [],
-    [ERole.ROLE_ENCADRANT]: []
+    [ERole.ROLE_ENCADRANT]: [],
+    [ERole.ROLE_LOGISTIQUE]: []
   };
   rolesEnCoursDeMiseAJour: Partial<Record<RoleUtilisateur, boolean>> = {};
   maintenanceEnCours = false;
@@ -85,7 +94,8 @@ export class BoardAdminComponent implements OnInit {
     { code: ERole.ROLE_BUREAU, libelle: 'Membres du bureau de l’ALOD' },
     { code: ERole.ROLE_SECRETAIRE, libelle: 'Secrétaires de l’ALOD' },
     { code: ERole.ROLE_COMPTABLE, libelle: 'Comptables de l’ALOD' },
-    { code: ERole.ROLE_ENCADRANT, libelle: 'Encadrant de l’ALOD' }
+    { code: ERole.ROLE_ENCADRANT, libelle: 'Encadrant de l’ALOD' },
+    { code: ERole.ROLE_LOGISTIQUE, libelle: 'Logistique' }
   ];
 
   ngOnInit(): void {
@@ -95,6 +105,46 @@ export class BoardAdminComponent implements OnInit {
     this.getAgendasGoogle()
     this.getSalles()
     this.fillLists()
+    this.actualiserSynchronisationNewsletter();
+  }
+
+  synchroniserNewsletter(): void {
+    if (this.newsletterSyncBusy || !window.confirm(
+      'Ajouter toutes les adresses e-mail des adhérents à la liste Newsletter ALOD et réabonner les contacts bloqués ? ' +
+      'Brevo applique le déblocage e-mail globalement : ces contacts pourront aussi recevoir les campagnes des autres listes auxquelles ils appartiennent.')) return;
+    this.newsletterSyncBusy = true;
+    this.newsletterSyncError = '';
+    this.mailService.synchronizeNewsletterContacts().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: progress => {
+        this.newsletterSync = progress;
+        this.newsletterSyncBusy = false;
+        this.actualiserSynchronisationNewsletter();
+      },
+      error: () => {
+        this.newsletterSyncBusy = false;
+        this.newsletterSyncError = 'La demande n’a pas pu être confirmée. Actualisez le suivi avant de relancer.';
+      }
+    });
+  }
+
+  actualiserSynchronisationNewsletter(): void {
+    if (this.newsletterSyncBusy) return;
+    this.newsletterSyncBusy = true;
+    this.newsletterSyncError = '';
+    timer(0, 2000).pipe(
+      exhaustMap(() => this.mailService.getNewsletterContactSyncStatus()),
+      takeWhile(progress => progress.running, true),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: progress => {
+        this.newsletterSync = progress;
+        this.newsletterSyncBusy = progress.running;
+      },
+      error: () => {
+        this.newsletterSyncBusy = false;
+        this.newsletterSyncError = 'Le suivi est indisponible. Le traitement peut continuer sur le serveur ; actualisez le suivi.';
+      }
+    });
   }
 
 
@@ -151,17 +201,31 @@ export class BoardAdminComponent implements OnInit {
   }
 
 
+  get utilisateursImpersonnalisation(): UserLite[] {
+    const normaliser = (valeur: string) => valeur.normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
+    const recherche = normaliser(this.rechercheImpersonnalisation.trim());
+    return this.usersLite.filter(user => !recherche
+      || normaliser(user.adherent || '').includes(recherche)
+      || normaliser(user.username).includes(recherche));
+  }
+
   impersonate(email: string) {
     this.authService.impersonate(email).subscribe(
       data => {
-        console.log(data)
         this.tokenStorage.saveToken(data.token);
         this.tokenStorage.saveUser(data);
+        this.rechargerInscription();
       },
       err => {
         ;
       }
     );
+  }
+
+  protected rechargerInscription(): void {
+    window.location.hash = '/inscription';
+    window.location.reload();
   }
 
   updateParamText(param: ParamText) {
