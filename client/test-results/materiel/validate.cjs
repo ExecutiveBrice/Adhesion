@@ -10,8 +10,8 @@ const loans = [];
 const errors = [];
 let id = 0;
 const server = http.createServer((req, res) => {
-  const pathname = new URL(req.url, 'http://localhost').pathname.replace(/^\/adhesion/, '');
-  const file = path.join(root, decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
+  const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  const file = path.join(root, path.extname(pathname) ? pathname : '/index.html');
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
   fs.readFile(file, (error, data) => {
@@ -30,9 +30,9 @@ const server = http.createServer((req, res) => {
       localStorage.setItem('auth-token', 'local-test-token');
       localStorage.setItem('auth-user', JSON.stringify({ id: 3, username: 'camille@example.org', roles: ['ROLE_ADMIN', 'ROLE_MEMBRECA'] }));
     });
-    await context.route('http://localhost:8000/**', async route => {
+    await context.route(/^(?:http:\/\/localhost:8000\/|http:\/\/127\.0\.0\.1:\d+\/api\/)/, async route => {
       const req = route.request();
-      const endpoint = new URL(req.url()).pathname;
+      const endpoint = new URL(req.url()).pathname.replace(/^\/api\//, '/');
       const method = req.method();
       let data = [];
       let status = 200;
@@ -74,7 +74,7 @@ const server = http.createServer((req, res) => {
     const page = await context.newPage();
     page.on('pageerror', error => { errors.push(error.message); console.error('PAGE ERROR:', error.message); });
     page.on('console', msg => { if (msg.type() === 'error') console.error('CONSOLE:', msg.text()); });
-    await page.goto(url + '/adhesion/#/admin');
+    await page.goto(url + '/admin');
     await page.getByRole('button', { name: /Zonages du matériel/ }).click();
     await page.locator('#zonageNom').fill('Réserve — étagère A');
     await page.locator('#zonageCouleur').fill('#4285f4');
@@ -139,7 +139,7 @@ const server = http.createServer((req, res) => {
 
     await context.addInitScript(() => localStorage.setItem('auth-user', JSON.stringify({ id: 3, username: 'camille@example.org', roles: ['ROLE_MEMBRECA'] })));
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(url + '/adhesion/#/materiel');
+    await page.goto(url + '/materiel');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Matériel', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Paramétrage' })).toHaveCount(0);

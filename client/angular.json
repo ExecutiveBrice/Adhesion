@@ -48,7 +48,6 @@
           },
           "configurations": {
             "production": {
-              "baseHref": "/adhesion/",
               "serviceWorker": "ngsw-config.json",
               "fileReplacements": [
                 {

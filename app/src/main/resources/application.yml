@@ -40,7 +40,7 @@ logging.level.com.wild.corp: INFO
 logging.level.org.hibernate: ERROR
 
 server:
-  name : ${DNS_NAME}
+  name: adhesion.${DNS_NAME:alod.fr}
   app:
     # Une clé d'au moins 64 octets est requise pour signer les jetons en HS512.
     jwtSecret: ${JWT_SECRET}

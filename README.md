@@ -13,27 +13,28 @@ docker compose up -d --build
 
 Liquibase applique les migrations manquantes sur la base configurée pour l'application. La configuration locale conserve cette activation avec `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`.
 
-## Connexion et CORS en production
+## Adresse publique et CORS en production
 
 Les conteneurs Adhesion rejoignent le réseau Docker externe `traefik_web`, auquel Traefik doit déjà être connecté. La surcharge `docker-compose.local.yml` laisse Compose créer un réseau propre au projet pour le développement local.
 
-Compose transmet à l'application les origines autorisées `https://${DNS_NAME}` et `https://www.${DNS_NAME}`. `DNS_NAME` doit contenir uniquement le nom de domaine (par exemple `association.fr`, sans protocole ni chemin).
+`DNS_NAME` contient le domaine de base, par exemple `association.fr`. Faites pointer `adhesion.association.fr` vers Traefik. Le front est servi à la racine de ce sous-domaine et l’API sous `/api`. Le résolveur TLS `myresolver` de Traefik doit pouvoir émettre un certificat pour ce sous-domaine.
 
-Pour autoriser d'autres origines, définir `ADHESION_SECURITY_CORS_ALLOWED_ORIGINS` dans le fichier `.env` du serveur, avec une liste séparée par des virgules, par exemple :
+L’origine autorisée par défaut est `https://adhesion.${DNS_NAME}`. Si `ADHESION_SECURITY_CORS_ALLOWED_ORIGINS` est déjà défini dans le `.env` du serveur, incluez le nouveau sous-domaine dans la liste.
 
 ```dotenv
-ADHESION_SECURITY_CORS_ALLOWED_ORIGINS=https://association.fr,https://www.association.fr
+ADHESION_SECURITY_CORS_ALLOWED_ORIGINS=https://adhesion.association.fr
 ```
 
-Chaque origine comprend le protocole et, si nécessaire, le port, sans chemin `/adhesion/`. Cette variable remplace la liste par défaut. La surcharge `docker-compose.local.yml` conserve par défaut `http://localhost:4200` et `https://localhost:4200` pour le développement.
+Chaque origine contient le protocole et, si nécessaire, le port. Séparez les origines par des virgules. La surcharge `docker-compose.local.yml` conserve par défaut `http://localhost:4200` et `https://localhost:4200` pour le développement.
 
-Après mise à jour du Compose ou de cette variable, recréer le conteneur depuis le répertoire de déploiement :
+Pour la bascule, compilez le [front](client/README.md) et le JAR, puis relancez les deux services depuis le répertoire de déploiement.
 
 ```sh
-docker compose up -d --no-deps --force-recreate app_adhesion
+mvn -f app/pom.xml -DskipTests package
+docker compose up -d --build app_adhesion client_adhesion
 ```
 
-Un simple `docker compose restart` ne recharge pas les variables d'environnement. Une réponse `403 Invalid CORS request` à la connexion peut indiquer que l'origine du navigateur manque dans cette liste ; la vérification CORS intervient avant l'authentification.
+Si le modèle d’e-mail de réactivation est déjà enregistré et contient l’ancienne adresse, actualisez ce lien dans l’administration. Une réponse `403 Invalid CORS request` à la connexion peut indiquer que l’origine du navigateur manque dans la liste configurée.
 
 ## API externe du calendrier des séances
 
@@ -47,13 +48,13 @@ Chaque séance contient un objet `activite` avec les champs `id`, `nom`, `horair
 
 Dans [Swagger UI](http://localhost:8000/swagger-ui/index.html), sélectionner **Calendrier externe**, ouvrir une route et cliquer sur **Try it out**. Saisir la clé de test dans `X-API-Key`, puis cliquer sur **Execute**. Pour réutiliser la même clé sur les trois routes, la saisir dans **Authorize** et laisser le champ `X-API-Key` vide. Pour tester une autre clé dans le champ, retirer d’abord la clé saisie dans **Authorize**.
 
-La [spécification OpenAPI du calendrier](http://localhost:8000/v3/api-docs/calendrier-externe) est disponible au format JSON. En production, ces chemins sont préfixés par `/adhesion/api`.
+La [spécification OpenAPI du calendrier](http://localhost:8000/v3/api-docs/calendrier-externe) est disponible au format JSON. En production, ces chemins sont préfixés par `/api`.
 
 Définir `ADHESION_CALENDRIER_API_KEY` dans l’environnement de l’application ou dans le fichier `.env` du serveur avec Docker Compose, puis recréer le conteneur `app_adhesion`. Générer une clé aléatoire avec `openssl rand -hex 32` et la conserver côté serveur. Les appels HTTPS présentent la clé dans l’en-tête `X-API-Key`.
 
 ```sh
 curl --header "X-API-Key: ${ADHESION_CALENDRIER_API_KEY}" \
-  'https://association.fr/adhesion/api/externe/v1/seances?dateDebut=2026-09-01&dateFin=2026-09-30'
+  'https://adhesion.association.fr/api/externe/v1/seances?dateDebut=2026-09-01&dateFin=2026-09-30'
 ```
 
 L’API répond `401` si la clé est absente, invalide ou si la variable est vide. Une période invalide renvoie `400` et une période sans séances renvoie `200` avec `[]`.

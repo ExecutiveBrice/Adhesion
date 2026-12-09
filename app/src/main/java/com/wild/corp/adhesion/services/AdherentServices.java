@@ -51,6 +51,9 @@ import static com.wild.corp.adhesion.utils.Accords.RGPD;
 @Transactional
 public class AdherentServices {
 
+    @Value("${server.name}")
+    private String serverName;
+
     @Autowired
     NotificationRepository notificationRepository;
     @Autowired
@@ -689,7 +692,7 @@ public class AdherentServices {
                 .accords(adherent.getAccords())
                 .activitesNm1(adherent.getActivitesNm1())
                 .activites(activites.toString())
-                .lien("www.alod.fr/adhesion/#/inscription/" + adherent.getTribu().getUuid())
+                .lien("https://" + serverName + "/inscription/" + adherent.getTribu().getUuid())
                 .build();
         if (adherent.getUser() != null) {
 

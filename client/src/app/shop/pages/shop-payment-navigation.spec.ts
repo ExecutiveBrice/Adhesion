@@ -11,7 +11,7 @@ import { ShopOrdersComponent } from './shop-orders.component';
 describe('URL de retour du paiement sans fragment', () => {
   const order = { orderNumber: 'CMD-2026-000001', status: 'PENDING_PAYMENT' } as ShopOrderDto;
 
-  ['https://asso.example/', 'https://asso.example/adhesion/'].forEach(baseURI => {
+  ['https://adhesion.asso.example/', 'https://localhost:4200/'].forEach(baseURI => {
     ['liste', 'détail'].forEach(page => {
       it(`construit les URL depuis la racine de déploiement pour ${page} (${baseURI})`, async () => {
         const api = jasmine.createSpyObj<ShopApiService>('ShopApiService', ['order', 'createPaymentSession']);

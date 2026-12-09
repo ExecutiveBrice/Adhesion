@@ -43,6 +43,9 @@ import static java.time.LocalDate.now;
 @Service
 public class AdhesionServices {
 
+    @Value("${server.name}")
+    private String serverName;
+
     @Autowired
     AdhesionRepository adhesionRepository;
     @Autowired
@@ -411,7 +414,7 @@ public class AdhesionServices {
                     "Vous pouvez dès maintenant valider votre nouvelle adhésion au " + activite.getNom() + "<br><br>" +
                     "Cordialement,<br>" +
                     "l'équipe de l'ALOD<br>" +
-                    "<a href=https://www.alod.fr/adhesion>www.alod.fr/adhesion</a>");
+                    "<a href=\"https://" + serverName + "\">" + serverName + "</a>");
             emailService.sendMessage(mess);
         }
 

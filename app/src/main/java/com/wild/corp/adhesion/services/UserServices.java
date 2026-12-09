@@ -141,7 +141,7 @@ public class UserServices {
         mess.getDestinataires().add(user.getUsername());
         mess.setSubject("Confirmation Email");
         mess.setText("Bonjour,<br>" +
-                "Ceci est le <a href=https://" + serverName + "/api_adhesion/auth/confirmEmail/" + rawToken + ">lien de confirmation de votre adresse mail</a><br><br>" +
+                "Ceci est le <a href=\"https://" + serverName + "/api/auth/confirmEmail/" + rawToken + "\">lien de confirmation de votre adresse mail</a><br><br>" +
                 "Vous pouvez dors et déjà vous inscrire aux activités de votre choix<br><br>" +
                 "Cordialement,<br>" +
                 "l'équipe de l'ALOD");

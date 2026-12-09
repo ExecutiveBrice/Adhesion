@@ -77,7 +77,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class PasswordResetMockMvcTest {
     private static final String STRONG_PASSWORD = "Nouveau!Secret42";
-    private static final Pattern TOKEN_IN_EMAIL = Pattern.compile("resetPassword/([A-Za-z0-9_-]+)");
+    private static final Pattern TOKEN_IN_EMAIL = Pattern.compile("href=\"https://example\\.test/resetPassword/([A-Za-z0-9_-]+)\"");
 
     @Autowired
     private WebApplicationContext context;

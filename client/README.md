@@ -5,7 +5,7 @@ npm install
 #Démarage local
 npm start
 
-## Déployer le front sous `/adhesion/`
+## Déployer le front sur `adhesion.<DNS>`
 
 Depuis la racine du dépôt, après installation des dépendances dans `client` :
 
@@ -13,12 +13,13 @@ Depuis la racine du dépôt, après installation des dépendances dans `client`�
 npm --prefix client run build:production
 ```
 
-Nginx monte `client/dist/browser` en lecture seule. Si le build est effectué sur une autre machine, transférez le contenu complet de ce dossier sur le serveur. Si le déploiement utilise déjà un autre dossier pour les fichiers compilés, définissez `ADHESION_FRONTEND_DIR` dans le `.env` de Compose avec son chemin sur le serveur.
+Nginx sert `client/dist/browser` à la racine du sous-domaine et utilise `client/nginx.conf` pour les accès directs aux routes Angular. Déployez `client/nginx.conf` avec `docker-compose.yml`, en conservant le chemin relatif `client/nginx.conf` sur le serveur. Si le build est effectué sur une autre machine, transférez aussi le contenu complet du dossier compilé. Si le déploiement utilise déjà un autre dossier pour les fichiers compilés, définissez `ADHESION_FRONTEND_DIR` dans le `.env` de Compose avec son chemin sur le serveur.
 
 Depuis le répertoire du `docker-compose.yml` sur le serveur, indiquez le chemin monté dans `front_dir`, vérifiez les fichiers puis relancez le front.
 
 ```sh
 front_dir=./client/dist/browser
+test -s ./client/nginx.conf && \
 test -s "$front_dir/index.html" && \
 test -s "$front_dir/ngsw-worker.js" && \
 test -s "$front_dir/ngsw.json" && \

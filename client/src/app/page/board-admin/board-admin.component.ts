@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { MailService, NewsletterSyncProgress } from '../../_services/mail.service';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { UserService } from '../../_services/user.service';
@@ -40,6 +41,7 @@ export class BoardAdminComponent implements OnInit {
   private adherentService = inject(AdherentService);
   private mailService = inject(MailService);
   private destroyRef = inject(DestroyRef);
+  private router = inject(Router);
   newsletterSync?: NewsletterSyncProgress;
   newsletterSyncBusy = false;
   newsletterSyncError = '';
@@ -220,7 +222,7 @@ export class BoardAdminComponent implements OnInit {
   }
 
   protected rechargerInscription(): void {
-    window.location.hash = '/inscription';
+    void this.router.navigate(['/inscription']);
     window.location.reload();
   }
 

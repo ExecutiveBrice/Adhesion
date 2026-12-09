@@ -49,8 +49,8 @@ public class PasswordResetWorker {
         message.getDestinataires().add(user.getUsername());
         message.setSubject("Réinitialisation du mot de passe");
         message.setText("Bonjour,<br>" +
-                "Ceci est le <a href=https://" + serverName + "/adhesion/#/resetPassword/" + rawToken +
-                ">lien de renouvellement de votre mot de passe</a><br>" +
+                "Ceci est le <a href=\"https://" + serverName + "/resetPassword/" + rawToken +
+                "\">lien de renouvellement de votre mot de passe</a><br>" +
                 "Cordialement,<br>" +
                 "l'équipe de l'ALOD");
         emailService.sendMessage(message);

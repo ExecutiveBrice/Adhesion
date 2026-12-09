@@ -3,6 +3,7 @@ package com.wild.corp.adhesion.services;
 import com.wild.corp.adhesion.models.ParamText;
 import com.wild.corp.adhesion.repository.ParamTextRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,6 +13,9 @@ import static com.wild.corp.adhesion.utils.Accords.*;
 
 @Service
 public class ParamTextServices {
+
+    @Value("${server.name}")
+    private String serverName;
 
     @Autowired
     ParamTextRepository paramTextRepository;
@@ -300,7 +304,8 @@ public class ParamTextServices {
                     .paramName("Corp_Mail_Reactivation")
                     .paramValue("Bonjour #prenom# #nom#,<br />" +
                             "Votre adhésion #activite# à changée de statut,<br />" +
-                            "Vous pouvez vous rendre sur l'application <a href='alod.fr/adhesion'>alod.fr/adhesion</a> pour valider votre adhesion<br /><br />" +
+                            "Vous pouvez vous rendre sur l'application <a href=\"https://" + serverName + "\">" + serverName +
+                            "</a> pour valider votre adhesion<br /><br />" +
 
                             "Cordialement,<br />" +
                             "Secretariat de l'ALOD<br />" +

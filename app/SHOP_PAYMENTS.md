@@ -12,11 +12,10 @@ des rôles PostgreSQL.
 Le rôle `ROLE_REFERENT` est conservé et `ROLE_RESPONSABLE_BOUTIQUE` devient
 attribuable depuis la fiche adhérent. La gestion boutique est réservée à ce rôle.
 
-La navigation existante en `#/…` est conservée. Les URL de retour HelloAsso
-pointent vers l’index de déploiement avec le paramètre `shopReturn`, sans fragment.
-Avant le démarrage d’Angular, ce paramètre est converti en route de paiement.
-Cela fonctionne aussi sous `/adhesion/`, sans nouvelle règle nginx. La connexion
-retrouve la page boutique demandée via le paramètre `returnUrl`.
+Les URL de retour HelloAsso pointent vers la racine de `adhesion.<DNS>` avec
+le paramètre `shopReturn`. Avant le démarrage d’Angular, ce paramètre est
+converti en chemin vers la page de paiement. La connexion retrouve la page
+boutique demandée via le paramètre `returnUrl`.
 
 Pour activer HelloAsso avec Docker Compose, définir `SHOP_PAYMENT_PROVIDER=helloasso`,
 `HELLOASSO_CLIENT_ID`, `HELLOASSO_CLIENT_SECRET` et `HELLOASSO_ORGANIZATION_SLUG`.
@@ -50,7 +49,7 @@ Avec le profil backend `helloasso-sandbox` et les identifiants de l'association
 de test fournis au backend via `HELLOASSO_CLIENT_ID`, `HELLOASSO_CLIENT_SECRET`
 et `HELLOASSO_ORGANIZATION_SLUG`, démarrer le frontend depuis `client` avec
 `npm run start:https`, puis
-ouvrir `https://localhost:4200/adhesion/`. Accepter le certificat de développement
+ouvrir `https://localhost:4200/`. Accepter le certificat de développement
 local dans le navigateur si nécessaire. Les origines locales HTTP et HTTPS sont
 autorisées par défaut ; si `ADHESION_SECURITY_CORS_ALLOWED_ORIGINS` est défini,
 il doit également contenir `https://localhost:4200`.
@@ -84,11 +83,10 @@ concurrentes ; une répétition ne déduit pas à nouveau le stock.
 ## Activation des notifications
 
 Après déploiement, renseigner dans HelloAsso **Mon compte → Intégrations et API**
-l’URL HTTPS publique du **serveur API**, en tenant compte de son éventuel préfixe
-de reverse proxy :
+l’URL HTTPS publique du **serveur API** :
 
 ```text
-https://<hôte-public-api>/<préfixe-éventuel>/shop/payments/helloasso/notifications
+https://adhesion.<DNS>/api/shop/payments/helloasso/notifications
 ```
 
 Ne pas utiliser l’URL de la page Angular de retour de paiement. Tester séparément

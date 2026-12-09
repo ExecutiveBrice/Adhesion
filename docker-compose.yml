@@ -7,7 +7,13 @@ services:
     volumes:
       - type: bind
         source: ${ADHESION_FRONTEND_DIR:-./client/dist/browser}
-        target: /usr/share/nginx/html/adhesion
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./client/nginx.conf
+        target: /etc/nginx/conf.d/default.conf
         read_only: true
         bind:
           create_host_path: false
@@ -16,7 +22,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.client_adhesion.priority=1000"
-      - "traefik.http.routers.client_adhesion.rule=(Host(`${DNS_NAME}`) || Host(`www.${DNS_NAME}`)) && PathPrefix(`/adhesion/`)"
+      - "traefik.http.routers.client_adhesion.rule=Host(`adhesion.${DNS_NAME}`)"
 
       - "traefik.http.routers.client_adhesion.entrypoints=websecure"
       - "traefik.http.routers.client_adhesion.tls=true"
@@ -41,7 +47,7 @@ services:
       - SPRING_LIQUIBASE_CHANGE_LOG=classpath:db/changelog/db.changelog-master.xml
       - DNS_NAME=${DNS_NAME}
       # Origines publiques, y compris lorsque Traefik termine le HTTPS.
-      - ADHESION_SECURITY_CORS_ALLOWED_ORIGINS=${ADHESION_SECURITY_CORS_ALLOWED_ORIGINS:-https://${DNS_NAME},https://www.${DNS_NAME}}
+      - ADHESION_SECURITY_CORS_ALLOWED_ORIGINS=${ADHESION_SECURITY_CORS_ALLOWED_ORIGINS:-https://adhesion.${DNS_NAME}}
       - ADHESION_CALENDRIER_API_KEY=${ADHESION_CALENDRIER_API_KEY:-}
       - JWT_SECRET=${JWT_SECRET}
       - SERVER_PORT=8000
@@ -62,10 +68,10 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.app_adhesion.priority=10000"
-      - "traefik.http.routers.app_adhesion.rule=(Host(`${DNS_NAME}`) || Host(`www.${DNS_NAME}`)) && PathPrefix(`/adhesion/api/`)"
+      - "traefik.http.routers.app_adhesion.rule=Host(`adhesion.${DNS_NAME}`) && (Path(`/api`) || PathPrefix(`/api/`))"
 
       - "traefik.http.routers.app_adhesion.middlewares=app_adhesion-stripprefix"
-      - "traefik.http.middlewares.app_adhesion-stripprefix.stripprefix.prefixes=/adhesion/api"
+      - "traefik.http.middlewares.app_adhesion-stripprefix.stripprefix.prefixes=/api"
 
       - "traefik.http.routers.app_adhesion.entrypoints=websecure"
       - "traefik.http.routers.app_adhesion.tls=true"
