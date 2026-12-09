@@ -22,6 +22,10 @@ export class UserService {
     return this.http.get<SeanceDuJour[]>(API_URL + 'seancesDuJour', { responseType: 'json' });
   }
 
+  recalculerParticipantsSeances(): Observable<{ nombreSeances: number }> {
+    return this.http.post<{ nombreSeances: number }>(environment.server + '/seance/recalculer-participants', {});
+  }
+
   getSeancesDuJourPourLeSecretariat(date: string): Observable<SeanceDuJour[]> {
     const params = new HttpParams().set('date', date);
     return this.http.get<SeanceDuJour[]>(API_URL + 'secretariat/seances', { params, responseType: 'json' });

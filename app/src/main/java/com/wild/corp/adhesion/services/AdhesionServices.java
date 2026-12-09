@@ -222,19 +222,32 @@ public class AdhesionServices {
     }
 
 
+    @Transactional
     public void deleteSurclassement(Long adhesionId) {
-        Adhesion adhesion = adhesionRepository.findById(adhesionId).get();
-        adhesion.setSurClassement(null);
+        changerSurclassement(adhesionId, null);
     }
 
     @Value("${image-storage-dir}")
     private Path imageStorageDir;
 
+    @Transactional
     public Adhesion saveSurclassement(Long adhesionId, Long surClassementId) throws IOException {
-        Adhesion adhesion = adhesionRepository.findById(adhesionId).get();
-        Activite surClassement = activiteServices.getById(surClassementId);
-        adhesion.setSurClassement(surClassement);
-        adhesionRepository.save(adhesion);
+        return changerSurclassement(adhesionId, surClassementId);
+    }
+
+    private Adhesion changerSurclassement(Long adhesionId, Long surClassementId) {
+        Adhesion adhesion = adhesionRepository.findByIdForUpdate(adhesionId).orElseThrow();
+        Activite precedent = adhesion.getSurClassement();
+        verrouillerActivites(idActivite(adhesion.getActivite()), idActivite(precedent), surClassementId);
+        Activite nouveau = surClassementId == null ? null : activiteServices.getById(surClassementId);
+        if (precedent != null) {
+            precedent.getSousClassement().remove(adhesion);
+        }
+        adhesion.setSurClassement(nouveau);
+        if (nouveau != null) {
+            nouveau.getSousClassement().add(adhesion);
+        }
+        presenceServices.actualiserPresencesApresChangementActivite(adhesion);
         return adhesion;
     }
 
@@ -459,7 +472,7 @@ public class AdhesionServices {
     }
 
     private Adhesion choisirStatut(Adhesion adhesion, String nouveauStatut) {
-        activiteServices.getByIdForUpdate(adhesion.getActivite().getId());
+        verrouillerActivites(idActivite(adhesion.getActivite()), idActivite(adhesion.getSurClassement()));
         boolean adhesionReactivee = !PresenceServices.doitAvoirDesPresences(adhesion.getStatutActuel())
                 && PresenceServices.doitAvoirDesPresences(nouveauStatut);
 
@@ -514,7 +527,7 @@ public class AdhesionServices {
         adhesion.setStatutActuel(nouveauStatut);
         adhesion.setDateChangementStatut(now());
         if (adhesionAnnulee) {
-            presenceServices.supprimerPresencesAVenir(adhesion, null);
+            presenceServices.supprimerPresencesAVenir(adhesion);
         } else if (adhesionReactivee && !validationFinale) {
             presenceServices.fillPresences(adhesion);
         }
@@ -526,20 +539,26 @@ public class AdhesionServices {
     public Activite changeActivite(Long adhesionId, Long activiteId) {
         Adhesion inscription = adhesionRepository.findByIdForUpdate(adhesionId).orElseThrow();
         Activite ancienneActivite = inscription.getActivite();
-        Long ancienneActiviteId = ancienneActivite == null ? null : ancienneActivite.getId();
-        // Toujours verrouiller les deux activités dans le même ordre.
-        if (ancienneActiviteId != null && ancienneActiviteId < activiteId) {
-            activiteServices.getByIdForUpdate(ancienneActiviteId);
+        verrouillerActivites(idActivite(ancienneActivite), idActivite(inscription.getSurClassement()), activiteId);
+        Activite activite = activiteServices.getById(activiteId);
+        if (!activite.equals(ancienneActivite)) {
+            if (ancienneActivite != null) {
+                ancienneActivite.getAdhesions().remove(inscription);
+            }
+            inscription.setActivite(activite);
+            activite.getAdhesions().add(inscription);
         }
-        Activite activite = activiteServices.getByIdForUpdate(activiteId);
-        if (ancienneActiviteId != null && ancienneActiviteId > activiteId) {
-            activiteServices.getByIdForUpdate(ancienneActiviteId);
-        }
-
-        inscription.setActivite(activite);
-        presenceServices.supprimerPresencesAVenir(inscription, activiteId);
-        presenceServices.fillPresences(inscription);
+        presenceServices.actualiserPresencesApresChangementActivite(inscription);
         return activite;
+    }
+
+    private void verrouillerActivites(Long... ids) {
+        Arrays.stream(ids).filter(Objects::nonNull).distinct().sorted()
+                .forEach(activiteServices::getByIdForUpdate);
+    }
+
+    private Long idActivite(Activite activite) {
+        return activite == null ? null : activite.getId();
     }
 
     public Adhesion addAccord(Long adhesionId, String nomAccord) {

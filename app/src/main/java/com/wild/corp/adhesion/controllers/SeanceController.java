@@ -7,20 +7,24 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.security.Principal;
 import java.util.List;
 
 @CrossOrigin(origins = "*", maxAge = 3600)
+@Slf4j
 @RestController
 @RequestMapping("/seance")
 public class SeanceController {
@@ -44,4 +48,14 @@ public class SeanceController {
             @RequestParam Long adherentId) {
         return ResponseEntity.ok(seanceServices.getSeancesForAdherent(dateDebut, dateFin, adherentId));
     }
+
+    @PostMapping("/recalculer-participants")
+    @PreAuthorize("hasRole('ADMIN')")
+    public RecalculParticipantsResultat recalculerParticipants(Principal principal) {
+        int nombreSeances = seanceServices.recalculerParticipantsAVenir();
+        log.warn("AUDIT action=recalculerParticipantsSeances actor={} sessions={}", principal.getName(), nombreSeances);
+        return new RecalculParticipantsResultat(nombreSeances);
+    }
+
+    public record RecalculParticipantsResultat(int nombreSeances) { }
 }
