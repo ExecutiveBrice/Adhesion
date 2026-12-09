@@ -4,13 +4,14 @@ import com.wild.corp.adhesion.models.*;
 import com.wild.corp.adhesion.models.resources.PresenceSeanceResponse;
 import com.wild.corp.adhesion.repository.PresenceRepository;
 import com.wild.corp.adhesion.repository.SeanceRepository;
-import com.wild.corp.adhesion.utils.Status;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -20,14 +21,6 @@ public class PresenceServices {
     PresenceRepository presenceRepository;
     @Autowired
     SeanceRepository seanceRepository;
-    @Autowired ActivityTeamService activityTeams;
-
-
-    private boolean doitAvoirDesPresences(Adhesion adhesion) {
-        return !Status.LISTE_ATTENTE.label.equals(adhesion.getStatutActuel())
-                && !Status.ANNULEE.label.equals(adhesion.getStatutActuel());
-    }
-
     private void addPresence(Adhesion adhesion, Seance seance) {
         boolean alreadyExists = adhesion.getPresences().stream()
                 .anyMatch(presence -> presence.getSeance() == seance
@@ -58,9 +51,9 @@ public class PresenceServices {
      * completed.
      */
     public Presence addPresenceForSeance(Adhesion adhesion, Seance seance, boolean present) {
-        Presence presence = new Presence();
-        presence.setAdhesion(adhesion);
-        presence.setSeance(seance);
+        addPresence(adhesion, seance);
+        Presence presence = seance.getPresences().stream()
+                .filter(p -> p.getAdhesion().equals(adhesion)).findFirst().orElseThrow();
         presence.setPresence(present);
         presence.setDateModification(LocalDate.now());
         return presenceRepository.save(presence);
@@ -111,7 +104,51 @@ public class PresenceServices {
                 .orElseThrow(() -> new IllegalArgumentException("Événement introuvable"));
     }
 
-    public void fillPresences(Adhesion adhesion) { activityTeams.assignNewMembership(adhesion); }
+    void removeObsoletePresences(Seance session, List<Adhesion> participants) {
+        Map<Long, Adhesion> current = participants.stream()
+                .collect(Collectors.toMap(a -> a.getAdherent().getId(), a -> a));
+        List<Presence> obsolete = session.getPresences().stream()
+                .filter(p -> p.getPresence() == null && !p.getAdhesion().equals(current.get(p.getAdhesion().getAdherent().getId())))
+                .toList();
+        for (Presence presence : obsolete) {
+            session.getPresences().remove(presence);
+            presence.getAdhesion().getPresences().remove(presence);
+            presenceRepository.delete(presence);
+        }
+        for (Presence presence : session.getPresences()) {
+            Adhesion membership = current.get(presence.getAdhesion().getAdherent().getId());
+            if (membership != null) presence.setAdhesion(membership);
+        }
+    }
+
+    void addNewParticipant(Adhesion adhesion, Seance seance) {
+        Adherent participant = adhesion.getAdherent();
+        ConvocationEquipe invitation = seance.getConvocationsEquipe().stream()
+                .filter(ConvocationEquipe::isParticipant)
+                .filter(c -> c.getAdherent().equals(participant))
+                .findFirst().orElse(null);
+        if (invitation != null && !invitation.isSelectionnee()) return;
+
+        Presence presence = seance.getPresences().stream()
+                .filter(p -> p.getAdhesion().getAdherent().equals(participant)).findFirst().orElse(null);
+        if (presence == null) {
+            presence = new Presence();
+            presence.setAdhesion(invitation == null ? adhesion : invitation.getAdhesion());
+            presence.setSeance(seance);
+            presenceRepository.save(presence);
+            seance.getPresences().add(presence);
+            presence.getAdhesion().getPresences().add(presence);
+        }
+        if (invitation == null) {
+            invitation = new ConvocationEquipe();
+            invitation.setSeance(seance);
+            invitation.setAdherent(participant);
+            invitation.setAdhesion(presence.getAdhesion());
+            invitation.setSelectionnee(true);
+            seance.getConvocationsEquipe().add(invitation);
+        }
+    }
+
     public void fillPresences(Seance event) {
         TeamRoster.participants(event).forEach(adhesion -> addPresence(adhesion, event));
     }

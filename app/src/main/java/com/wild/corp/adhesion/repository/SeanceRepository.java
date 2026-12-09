@@ -8,15 +8,21 @@ import java.util.*;
 public interface SeanceRepository extends JpaRepository<Seance, Long> {
     Optional<Seance> findByIdAndActivite_Id(Long id, Long activiteId);
     List<Seance> findByActivite_IdOrderByDebutAsc(Long activiteId);
+    List<Seance> findByActivite_IdAndDebutAfterAndEtatSeanceIn(Long activiteId, LocalDateTime debut, List<ESeance> etats);
+    @Query("select distinct s.activite.id from Seance s where s.activite is not null and s.debut > :debut "
+            + "and s.etatSeance in :etats order by s.activite.id")
+    List<Long> findActivityIdsWithUpcomingSessions(@Param("debut") LocalDateTime debut, @Param("etats") List<ESeance> etats);
     List<Seance> findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(LocalDateTime debut, LocalDateTime fin);
     String MANAGER = "(exists (select t.id from Equipe t join t.encadrants e where t member of s.equipes and e.user.username = :username) "
             + "or exists (select t.id from Equipe t join t.referents e where t member of s.equipes and e.user.username = :username))";
+    String CURRENT_ACTIVITY = "and (p.adhesion.activite = s.activite or p.adhesion.surClassement = s.activite) ";
     @Query("select s from Seance s where " + MANAGER + " and s.debut >= :debut and s.debut < :fin order by s.debut")
     List<Seance> findTodayByProfessorUsername(@Param("username") String username, @Param("debut") LocalDateTime debut, @Param("fin") LocalDateTime fin);
     @Query("select s from Seance s where s.id = :seanceId and " + MANAGER)
     Optional<Seance> findByIdAndManagerUsername(@Param("seanceId") Long id, @Param("username") String username);
     @Query("select s from Seance s where s.debut >= :debut and s.debut < :fin and (exists (select p.id from Presence p where p.seance = s "
             + "and p.adhesion.adherent.tribu.uuid = :tribuUuid and p.adhesion.statutActuel not in :statutsExclus "
+            + CURRENT_ACTIVITY
             + "and not exists (select c.id from ConvocationEquipe c where c.seance = s and c.adherent = p.adhesion.adherent and c.objet = 'PARTICIPANT' and c.selectionnee = false)) "
             + "or exists (select c.id from ConvocationEquipe c where c.seance = s and c.adherent.tribu.uuid = :tribuUuid "
             + "and c.objet <> 'PARTICIPANT' and c.selectionnee = true and c.publication is not null)) order by s.debut")
@@ -24,6 +30,7 @@ public interface SeanceRepository extends JpaRepository<Seance, Long> {
             @Param("statutsExclus") List<String> excluded, @Param("debut") LocalDateTime debut, @Param("fin") LocalDateTime fin);
     @Query("select s from Seance s where s.debut >= :debut and s.debut < :fin and (exists (select p.id from Presence p where p.seance = s "
             + "and p.adhesion.adherent.id = :adherentId and p.adhesion.statutActuel not in :statutsExclus "
+            + CURRENT_ACTIVITY
             + "and not exists (select c.id from ConvocationEquipe c where c.seance = s and c.adherent = p.adhesion.adherent and c.objet = 'PARTICIPANT' and c.selectionnee = false)) "
             + "or exists (select c.id from ConvocationEquipe c where c.seance = s and c.adherent.id = :adherentId "
             + "and c.objet <> 'PARTICIPANT' and c.selectionnee = true and c.publication is not null)) order by s.debut")

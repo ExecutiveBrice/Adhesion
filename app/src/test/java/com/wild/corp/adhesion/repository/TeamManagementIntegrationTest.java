@@ -593,12 +593,147 @@ class TeamManagementIntegrationTest {
         service.roster(activity.getId(), first.id(), new RosterEdit(List.of()), login(admin));
         service.roster(activity.getId(), second.id(), new RosterEdit(List.of(aliceMembership.getId())), login(admin));
         activityTeams.assignNewMembership(aliceMembership);
-        Adhesion newcomer = membership(outsider, activity); activityTeams.saveMembership(newcomer); em.flush();
+        Adhesion newcomer = new Adhesion();
+        newcomer.setAdherent(outsider);
+        newcomer.setActivite(activity);
+        newcomer.setStatutActuel(Status.LISTE_ATTENTE.label);
+        activityTeams.saveMembership(newcomer);
         assertThat(sessions.findById(existingEvent.id()).orElseThrow().getPresences()).isEmpty();
+        newcomer.setStatutActuel(Status.VALIDEE.label);
+        activityTeams.saveMembership(newcomer);
+        activityTeams.saveMembership(newcomer);
+        em.flush(); em.clear();
+        assertThat(sessions.findById(existingEvent.id()).orElseThrow().getPresences())
+                .extracting(p -> p.getAdhesion().getId()).containsExactly(newcomer.getId());
+        assertThat(invitations.findBySeance_IdOrderByIdAsc(existingEvent.id()).stream()
+                .filter(ConvocationEquipe::isSelectionnee))
+                .singleElement().satisfies(c -> {
+                    assertThat(c.getAdhesion().getId()).isEqualTo(newcomer.getId());
+                    assertThat(c.getPublication()).isNull();
+                });
         assertThat(service.state(activity.getId(), login(admin)).equipes()).satisfies(list -> {
             assertThat(list.get(0).effectif()).containsExactly(newcomer.getId());
             assertThat(list.get(1).effectif()).containsExactly(aliceMembership.getId());
         });
+    }
+
+    @Test void activityTransferKeepsRecordedAttendanceAndReplacesUpcomingSessions() {
+        Tribu household = new Tribu(UUID.randomUUID());
+        em.persist(household);
+        alice.setTribu(household);
+        TeamView sourceTeam = team("Source", aliceMembership.getId(), bobMembership.getId());
+        EventView sourceEvent = event(sourceTeam);
+        EventView sourceAbsence = event(sourceTeam);
+        EventView sourceUnmarked = event(sourceTeam);
+        Seance source = sessions.findById(sourceEvent.id()).orElseThrow();
+        source.setDebut(LocalDateTime.now().minusDays(1));
+        Presence recorded = source.getPresences().stream().filter(p -> p.getAdhesion().equals(aliceMembership))
+                .findFirst().orElseThrow();
+        recorded.setPresence(true);
+        recorded.setDateModification(LocalDate.now().minusDays(1));
+        sessions.findById(sourceAbsence.id()).orElseThrow().getPresences().stream()
+                .filter(p -> p.getAdhesion().equals(aliceMembership)).findFirst().orElseThrow().setPresence(false);
+
+        Activite target = new Activite();
+        target.setNom("Autre danse");
+        target.setSection(activity.getSection());
+        em.persist(target);
+        Equipe targetTeam = activityTeams.ensureFirstTeam(target);
+        EventView next = service.createEvent(targetTeam.getId(), edit(List.of(targetTeam.getId())), login(admin));
+        EventView cancelled = service.createEvent(targetTeam.getId(), edit(List.of(targetTeam.getId())), login(admin));
+        service.cancel(cancelled.id(), login(admin));
+        EventView past = service.createEvent(targetTeam.getId(), edit(List.of(targetTeam.getId())), login(admin));
+        sessions.findById(past.id()).orElseThrow().setDebut(LocalDateTime.now().minusDays(1));
+        em.flush();
+
+        activityTeams.changeActivity(aliceMembership.getId(), target.getId());
+        activityTeams.changeActivity(aliceMembership.getId(), target.getId());
+        em.flush(); em.clear();
+
+        assertThat(sessions.findById(sourceUnmarked.id()).orElseThrow().getPresences())
+                .extracting(p -> p.getAdhesion().getId()).containsExactly(bobMembership.getId());
+        assertThat(sessions.findById(sourceEvent.id()).orElseThrow().getPresences())
+                .filteredOn(p -> p.getAdhesion().getId().equals(aliceMembership.getId()))
+                .singleElement().satisfies(p -> {
+                    assertThat(p.getId()).isEqualTo(recorded.getId());
+                    assertThat(p.getPresence()).isTrue();
+                    assertThat(p.getDateModification()).isEqualTo(recorded.getDateModification());
+                });
+        assertThat(presences.getPresencesForSecretary(sourceAbsence.id()))
+                .filteredOn(p -> p.adherentId().equals(alice.getId()))
+                .singleElement().satisfies(p -> assertThat(p.presence()).isFalse());
+        service.publish(sourceAbsence.id(), login(admin));
+        assertThat(invitations.findBySeance_IdOrderByIdAsc(sourceAbsence.id()))
+                .extracting(c -> c.getAdhesion().getId()).containsExactly(bobMembership.getId());
+        assertThat(invitations.findBySeance_IdOrderByIdAsc(sourceEvent.id()))
+                .extracting(c -> c.getAdhesion().getId()).containsExactly(bobMembership.getId());
+        assertThat(teams.findById(sourceTeam.id()).orElseThrow().getAffectations())
+                .extracting(a -> a.getAdhesion().getId()).containsExactly(bobMembership.getId());
+        assertThat(sessions.findById(next.id()).orElseThrow().getPresences()).singleElement().satisfies(p -> {
+            assertThat(p.getAdhesion().getId()).isEqualTo(aliceMembership.getId());
+            assertThat(p.getPresence()).isNull();
+        });
+        assertThat(invitations.findBySeance_IdOrderByIdAsc(next.id())).singleElement().satisfies(c -> {
+            assertThat(c.getAdhesion().getId()).isEqualTo(aliceMembership.getId());
+            assertThat(c.getPublication()).isNull();
+        });
+        assertThat(sessions.findById(cancelled.id()).orElseThrow().getPresences()).isEmpty();
+        assertThat(sessions.findById(past.id()).orElseThrow().getPresences()).isEmpty();
+        List<String> excluded = List.of(Status.ANNULEE.label, Status.LISTE_ATTENTE.label);
+        LocalDateTime from = LocalDate.now().minusDays(2).atStartOfDay();
+        assertThat(sessions.findAllByAdherentAndStatutNonExcluAndDebutBetweenOrderByDebut(
+                alice.getId(), excluded, from, start.plusDays(1))).extracting(Seance::getId).containsExactly(next.id());
+        assertThat(sessions.findAllByTribuAndStatutNonExcluAndDebutBetweenOrderByDebut(
+                household.getUuid(), excluded, from, start.plusDays(1))).extracting(Seance::getId).containsExactly(next.id());
+    }
+
+    @Test void adminResetRebuildsUpcomingParticipantsWithoutLosingAttendanceOrSendingMail() {
+        TeamView team = team("Effectif", aliceMembership.getId(), bobMembership.getId());
+        EventView upcoming = event(team);
+        EventView past = event(team);
+        EventView cancelled = event(team);
+        sessions.findById(past.id()).orElseThrow().setDebut(LocalDateTime.now().minusDays(1));
+        service.cancel(cancelled.id(), login(admin));
+
+        service.publish(upcoming.id(), login(admin));
+        ConvocationEquipe aliceInvitation = invitations.findBySeance_IdOrderByIdAsc(upcoming.id()).stream()
+                .filter(c -> c.getAdherent().equals(alice)).findFirst().orElseThrow();
+        service.attendance(upcoming.id(), aliceInvitation.getId(), false, login(admin));
+        aliceMembership.setStatutActuel(Status.ANNULEE.label);
+        bobMembership.setStatutActuel(Status.LISTE_ATTENTE.label);
+        Adhesion newcomer = membership(outsider, activity);
+        Equipe managedTeam = teams.findById(team.id()).orElseThrow();
+        AffectationEquipe assignment = new AffectationEquipe();
+        assignment.setEquipe(managedTeam);
+        assignment.setAdhesion(newcomer);
+        assignment.setDebut(LocalDate.now());
+        managedTeam.getAffectations().add(assignment);
+        em.flush();
+
+        long mailCount = mails.count();
+        assertThat(service.resetUpcomingParticipants(login(admin)).nombreSeances()).isEqualTo(1);
+        assertThat(service.resetUpcomingParticipants(login(admin)).nombreSeances()).isEqualTo(1);
+        em.flush(); em.clear();
+
+        assertThat(presences.getPresencesForSecretary(upcoming.id()))
+                .extracting(p -> p.adherentId()).containsExactlyInAnyOrder(alice.getId(), outsider.getId());
+        assertThat(presences.getPresencesForSecretary(upcoming.id()))
+                .filteredOn(p -> p.adherentId().equals(alice.getId()))
+                .singleElement().satisfies(p -> assertThat(p.presence()).isFalse());
+        assertThat(invitations.findBySeance_IdOrderByIdAsc(upcoming.id()))
+                .filteredOn(ConvocationEquipe::isSelectionnee).singleElement().satisfies(c -> {
+                    assertThat(c.getAdhesion().getId()).isEqualTo(newcomer.getId());
+                    assertThat(c.getPublication()).isNull();
+                });
+        for (Long untouched : List.of(past.id(), cancelled.id())) {
+            assertThat(sessions.findById(untouched).orElseThrow().getPresences()).hasSize(2);
+            assertThat(invitations.findBySeance_IdOrderByIdAsc(untouched)).hasSize(2);
+        }
+        assertThat(mails.count()).isEqualTo(mailCount);
+    }
+
+    @Test void teamCoachCannotResetUpcomingParticipants() {
+        assertThatThrownBy(() -> service.resetUpcomingParticipants(login(coach))).hasMessageContaining("403");
     }
 
     @Test void surclassementIsAlsoAssignedToTheTargetActivityDefaultTeam() {

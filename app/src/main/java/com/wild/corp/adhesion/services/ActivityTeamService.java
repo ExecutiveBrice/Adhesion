@@ -5,6 +5,7 @@ import com.wild.corp.adhesion.repository.*;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 
 /** The first active team is the default destination for an activity's registrations. */
@@ -16,9 +17,13 @@ public class ActivityTeamService {
     private final ActiviteRepository activities;
     private final AdhesionRepository memberships;
     private final ChatRepository chats;
+    private final SeanceRepository sessions;
+    private final PresenceServices presences;
     public ActivityTeamService(EquipeRepository teams, ActiviteRepository activities, AdhesionRepository memberships,
-                               ChatRepository chats) {
+                               ChatRepository chats, SeanceRepository sessions, PresenceServices presences) {
         this.teams = teams; this.activities = activities; this.memberships = memberships; this.chats = chats;
+        this.sessions = sessions;
+        this.presences = presences;
     }
     public Equipe ensureFirstTeam(Activite activity) {
         activities.findForTeamUpdate(activity.getId()).orElseThrow();
@@ -50,8 +55,38 @@ public class ActivityTeamService {
     public void assignNewMembership(Adhesion input) {
         if (input == null || input.getId() == null) return;
         Adhesion membership = memberships.findById(input.getId()).orElseThrow();
-        assign(membership, membership.getActivite());
-        if (membership.getSurClassement() != null) assign(membership, membership.getSurClassement());
+        Map<Long, Activite> currentActivities = new TreeMap<>();
+        currentActivities.put(membership.getActivite().getId(), membership.getActivite());
+        if (membership.getSurClassement() != null) {
+            currentActivities.put(membership.getSurClassement().getId(), membership.getSurClassement());
+        }
+        currentActivities.keySet().forEach(id -> activities.findForTeamUpdate(id).orElseThrow());
+        removeObsoleteLinks(membership, currentActivities.keySet(), true);
+        LocalDateTime now = LocalDateTime.now();
+        for (Activite activity : currentActivities.values()) {
+            assign(membership, activity);
+            if (!TeamRoster.eligible(membership, activity)) continue;
+            sessions.findByActivite_IdAndDebutAfterAndEtatSeanceIn(activity.getId(), now,
+                            List.of(ESeance.PROGRAMMEE, ESeance.MODIFIEE))
+                    .stream().filter(session -> TeamRoster.participants(session).contains(membership))
+                    .forEach(session -> presences.addNewParticipant(membership, session));
+        }
+    }
+
+    public Activite changeActivity(Long membershipId, Long destinationId) {
+        Adhesion membership = entityManager.find(Adhesion.class, membershipId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (membership == null) throw new NoSuchElementException();
+        Set<Long> activityIds = new TreeSet<>(List.of(membership.getActivite().getId(), destinationId));
+        if (membership.getSurClassement() != null) activityIds.add(membership.getSurClassement().getId());
+        activityIds.forEach(id -> activities.findForTeamUpdate(id).orElseThrow());
+        Activite destination = activities.findById(destinationId).orElseThrow();
+        Activite previous = membership.getActivite();
+        if (!previous.getId().equals(destination.getId())) {
+            membership.setActivite(destination);
+            previous.getAdhesions().remove(membership);
+            destination.getAdhesions().add(membership);
+        }
+        return saveMembership(membership).getActivite();
     }
     public Adhesion saveMembership(Adhesion input) {
         Adhesion saved = memberships.saveAndFlush(input);
@@ -61,19 +96,42 @@ public class ActivityTeamService {
     public void deleteMembership(Long id) {
         Adhesion membership = memberships.findById(id).orElseThrow();
         activities.findForTeamUpdate(membership.getActivite().getId()).orElseThrow();
-        // Detach the inverse collections so their cascades cannot restore a deleted registration.
-        for (AffectationEquipe assignment : entityManager.createQuery("select a from AffectationEquipe a where a.adhesion.id = :id", AffectationEquipe.class).setParameter("id", id).getResultList()) {
-            assignment.getEquipe().getAffectations().remove(assignment); entityManager.remove(assignment);
-        }
-        for (ConvocationEquipe invitation : entityManager.createQuery("select c from ConvocationEquipe c where c.adhesion.id = :id", ConvocationEquipe.class).setParameter("id", id).getResultList()) {
-            invitation.getSeance().getConvocationsEquipe().remove(invitation); entityManager.remove(invitation);
-        }
-        for (Presence presence : entityManager.createQuery("select p from Presence p where p.adhesion.id = :id", Presence.class).setParameter("id", id).getResultList()) {
-            presence.getSeance().getPresences().remove(presence);
-            membership.getPresences().remove(presence); entityManager.remove(presence);
-        }
+        removeObsoleteLinks(membership, Set.of(), false);
         membership.getAdherent().getAdhesions().remove(membership);
         memberships.delete(membership);
+    }
+
+    private void removeObsoleteLinks(Adhesion membership, Set<Long> currentActivityIds, boolean keepAttendance) {
+        Long id = membership.getId();
+        // Remove both sides of each obsolete link before Hibernate flushes the orphan deletions.
+        for (AffectationEquipe assignment : entityManager.createQuery("select a from AffectationEquipe a where a.adhesion.id = :id", AffectationEquipe.class).setParameter("id", id).getResultList()) {
+            if (!currentActivityIds.contains(assignment.getEquipe().getActivite().getId())) {
+                assignment.getEquipe().getAffectations().remove(assignment);
+                entityManager.remove(assignment);
+            }
+        }
+        for (ConvocationEquipe invitation : entityManager.createQuery("select c from ConvocationEquipe c where c.adhesion.id = :id", ConvocationEquipe.class).setParameter("id", id).getResultList()) {
+            if (!isCurrentActivity(invitation.getSeance(), currentActivityIds)) {
+                invitation.getSeance().getConvocationsEquipe().remove(invitation);
+                entityManager.remove(invitation);
+            }
+        }
+        List<Presence> linkedPresences = entityManager.createQuery(
+                "select p from Presence p where p.adhesion.id = :id", Presence.class)
+                .setParameter("id", id).getResultList();
+        for (Presence presence : linkedPresences) {
+            Seance session = presence.getSeance();
+            if (isCurrentActivity(session, currentActivityIds)
+                    || (keepAttendance && presence.getPresence() != null)) continue;
+            if (session != null) session.getPresences().remove(presence);
+            membership.getPresences().remove(presence);
+            entityManager.remove(presence);
+        }
+    }
+
+    private boolean isCurrentActivity(Seance session, Set<Long> currentActivityIds) {
+        return session != null && session.getActivite() != null
+                && currentActivityIds.contains(session.getActivite().getId());
     }
     private void assign(Adhesion membership, Activite activity) {
         Equipe first = ensureFirstTeam(activity);

@@ -7,6 +7,7 @@ import { ParamService } from '../../_services/param.service';
 import { AdherentService } from '../../_services/adherent.service';
 import { AuthService } from '../../_services/auth.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
+import { TeamService } from '../../_services/team.service';
 
 describe('Administration', () => {
   let component: BoardAdminComponent;
@@ -15,6 +16,7 @@ describe('Administration', () => {
   let auth: jasmine.SpyObj<AuthService>;
   let storage: jasmine.SpyObj<TokenStorageService>;
   let params: jasmine.SpyObj<ParamService>;
+  let teams: jasmine.SpyObj<TeamService>;
   const progress = (running: boolean): NewsletterSyncProgress => ({
     running, total: 3, processed: running ? 1 : 3, subscribed: 1,
     resubscribed: 1, alreadySubscribed: 1, unresolved: 0, ignored: 2, error: ''
@@ -25,6 +27,7 @@ describe('Administration', () => {
     auth = jasmine.createSpyObj('AuthService', ['impersonate']);
     storage = jasmine.createSpyObj('TokenStorageService', ['saveToken', 'saveUser']);
     params = jasmine.createSpyObj('ParamService', ['getTachesSeance', 'createTacheSeance', 'updateTacheSeance']);
+    teams = jasmine.createSpyObj('TeamService', ['resetUpcomingParticipants']);
     params.createTacheSeance.and.callFake(tache => of({ ...tache, id: 3 }));
     params.updateTacheSeance.and.callFake(tache => of(tache));
     TestBed.configureTestingModule({ imports: [BoardAdminComponent], providers: [
@@ -32,11 +35,30 @@ describe('Administration', () => {
       { provide: AuthService, useValue: auth },
       { provide: TokenStorageService, useValue: storage },
       { provide: ParamService, useValue: params },
+      { provide: TeamService, useValue: teams },
       ...[UserService, AdherentService]
         .map(provide => ({ provide, useValue: {} }))
     ] });
     fixture = TestBed.createComponent(BoardAdminComponent);
     component = fixture.componentInstance;
+  });
+
+  it('confirme le recalcul des participants et empêche un deuxième déclenchement pendant la requête', () => {
+    const confirmation = spyOn(window, 'confirm').and.returnValue(false);
+    const result = new Subject<{ nombreSeances: number }>();
+    teams.resetUpcomingParticipants.and.returnValue(result);
+    component.recalculerParticipantsSeances();
+    expect(teams.resetUpcomingParticipants).not.toHaveBeenCalled();
+
+    confirmation.and.returnValue(true);
+    component.recalculerParticipantsSeances();
+    component.recalculerParticipantsSeances();
+    expect(teams.resetUpcomingParticipants).toHaveBeenCalledTimes(1);
+    expect(component.maintenanceEnCours).toBeTrue();
+    result.next({ nombreSeances: 3 });
+    result.complete();
+    expect(component.maintenanceEnCours).toBeFalse();
+    expect(component.maintenanceMessage).toContain('3 séance');
   });
 
   it('filtre les adhérents depuis le champ de recherche, sans tenir compte des accents et de la casse', fakeAsync(() => {

@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import java.security.Principal;
 import java.util.List;
 
+@lombok.extern.slf4j.Slf4j
 @RestController @RequestMapping("/teams") @PreAuthorize("isAuthenticated()")
 public class TeamManagementController {
     private final TeamManagementService service;
@@ -36,6 +37,13 @@ public class TeamManagementController {
     }
     @GetMapping("/equipes/{teamId}/events") public List<EventView> events(@PathVariable Long teamId, Principal p) { return service.events(teamId, p.getName()); }
     @GetMapping("/events/{id}") public EventDetails eventDetails(@PathVariable Long id, Principal p) { return service.eventDetails(id, p.getName()); }
+    @PostMapping("/events/reset-upcoming-participants")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResetParticipantsResult resetUpcomingParticipants(Principal principal) {
+        ResetParticipantsResult result = service.resetUpcomingParticipants(principal.getName());
+        log.warn("AUDIT action=resetUpcomingParticipants actor={} sessions={}", principal.getName(), result.nombreSeances());
+        return result;
+    }
     @PostMapping("/equipes/{teamId}/events") public EventView createEvent(@PathVariable Long teamId, @RequestBody EventEdit body, Principal p) { return service.createEvent(teamId, body, p.getName()); }
     @PostMapping("/events/{id}/publish") public EventView publish(@PathVariable Long id, Principal p) { return service.publish(id, p.getName()); }
     @PostMapping("/events/{id}/remind") public EventView remind(@PathVariable Long id, @RequestBody Reminder body, Principal p) { return service.remind(id, body.requestId(), p.getName()); }

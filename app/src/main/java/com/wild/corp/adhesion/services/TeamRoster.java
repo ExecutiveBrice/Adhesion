@@ -15,7 +15,10 @@ public final class TeamRoster {
     public static boolean eligible(Adhesion a, Activite activity) {
         return a != null && a.getAdherent() != null
                 && !List.of(Status.ANNULEE.label, Status.LISTE_ATTENTE.label).contains(a.getStatutActuel() == null ? "" : a.getStatutActuel())
-                && (sameActivity(a.getActivite(), activity) || sameActivity(a.getSurClassement(), activity));
+                && belongsToActivity(a, activity);
+    }
+    static boolean belongsToActivity(Adhesion adhesion, Activite activity) {
+        return sameActivity(adhesion.getActivite(), activity) || sameActivity(adhesion.getSurClassement(), activity);
     }
     public static boolean eligible(ConvocationEquipe invitation, Seance session) {
         if (invitation.isParticipant()) return eligible(invitation.getAdhesion(), session.getActivite());

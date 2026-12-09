@@ -4,6 +4,7 @@ import { MailService, NewsletterSyncProgress } from '../../_services/mail.servic
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { UserService } from '../../_services/user.service';
 import { ParamService } from '../../_services/param.service';
+import { TeamService } from '../../_services/team.service';
 
 import { AgendaGoogleConfiguration, ERole, ParamBoolean, ParamNumber, ParamText, SalleConfiguration, SectionConfiguration, UserLite } from 'src/app/models';
 import { TacheSeanceConfiguration } from '../../models/responsabiliteSeance';
@@ -44,6 +45,7 @@ export class BoardAdminComponent implements OnInit {
   private userService = inject(UserService);
   private adherentService = inject(AdherentService);
   private mailService = inject(MailService);
+  private teamService = inject(TeamService);
   private destroyRef = inject(DestroyRef);
   newsletterSync?: NewsletterSyncProgress;
   newsletterSyncBusy = false;
@@ -674,6 +676,28 @@ export class BoardAdminComponent implements OnInit {
     );
   }
 
+
+  recalculerParticipantsSeances(): void {
+    if (this.maintenanceEnCours || !window.confirm(
+      'Recalculer les participants de toutes les séances à venir selon les effectifs actuels ? ' +
+      'Les sélections manuelles seront remplacées et les pointages déjà saisis seront conservés.')) return;
+
+    this.maintenanceEnCours = true;
+    this.maintenanceMessage = '';
+    this.maintenanceErreur = '';
+    this.teamService.resetUpcomingParticipants().subscribe({
+      next: ({ nombreSeances }) => {
+        this.maintenanceEnCours = false;
+        this.maintenanceMessage = nombreSeances === 0
+          ? 'Aucune séance à venir à recalculer.'
+          : `Participants recalculés pour ${nombreSeances} séance(s).`;
+      },
+      error: response => {
+        this.maintenanceEnCours = false;
+        this.maintenanceErreur = response?.error?.detail || 'Le recalcul des participants n’a pas pu être confirmé.';
+      }
+    });
+  }
 
   executerMaintenance(action: 'nouvelleAnnee' | 'cleanNotification' | 'cleanUserAlone' | 'rappel'): void {
     const libelles = {

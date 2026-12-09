@@ -53,6 +53,7 @@ public class TeamManagementService {
                            List<Long> effectif, int membres, boolean principale) { }
     public record State(List<TeamView> equipes, List<Person> candidats, List<Person> intervenants) { }
     public record TeamEdit(String nom, String description, List<Long> encadrants, List<Long> referents) { }
+    public record ResetParticipantsResult(int nombreSeances) { }
     public record RosterEdit(List<Long> adhesions) { }
     public record EventEdit(List<Long> equipes, String type, LocalDateTime debut, LocalDateTime fin,
                             Long salleId, String lieu, LocalDateTime rendezVous, String adversaire, String commentaire,
@@ -245,7 +246,26 @@ public class TeamManagementService {
             return removed;
         });
         presenceService.fillPresences(s);
-        applySelection(s, List.copyOf(selected.values()));
+        ensureDrafts(s);
+        applySelection(s, List.copyOf(selected.values()), true);
+    }
+
+    public ResetParticipantsResult resetUpcomingParticipants(String username) {
+        if (!actor(username).getRoles().contains(ERole.ROLE_ADMIN)) throw forbidden();
+        LocalDateTime now = LocalDateTime.now();
+        List<ESeance> states = List.of(ESeance.PROGRAMMEE, ESeance.MODIFIEE);
+        int count = 0;
+        for (Long activityId : sessions.findActivityIdsWithUpcomingSessions(now, states)) {
+            if (activities.findForTeamUpdate(activityId).isEmpty()) continue;
+            for (Seance session : sessions.findByActivite_IdAndDebutAfterAndEtatSeanceIn(activityId, now, states)) {
+                List<Adhesion> participants = TeamRoster.participants(session);
+                presenceService.removeObsoletePresences(session, participants);
+                applySelection(session, participants, false);
+                participants.forEach(adhesion -> presenceService.addNewParticipant(adhesion, session));
+                count++;
+            }
+        }
+        return new ResetParticipantsResult(count);
     }
 
     private String text(String s, int max) { if (s != null && s.length() > max) throw bad("Texte trop long (" + max + " caractères maximum)"); return s; }
@@ -401,21 +421,21 @@ public class TeamManagementService {
     private void ensureDrafts(Seance s) {
         syncResponsibilities(s);
         Set<Long> existing = invitations.findBySeance_IdOrderByIdAsc(s.getId()).stream().filter(ConvocationEquipe::isParticipant).map(c -> c.getAdherent().getId()).collect(Collectors.toSet());
-        s.getPresences().stream().filter(p -> !existing.contains(p.getAdhesion().getAdherent().getId())).forEach(p -> {
+        s.getPresences().stream().filter(p -> TeamRoster.belongsToActivity(p.getAdhesion(), s.getActivite()))
+                .filter(p -> !existing.contains(p.getAdhesion().getAdherent().getId())).forEach(p -> {
             ConvocationEquipe c = new ConvocationEquipe(); c.setSeance(s); c.setAdhesion(p.getAdhesion());
             c.setAdherent(p.getAdhesion().getAdherent()); c.setSelectionnee(true); s.getConvocationsEquipe().add(c); invitations.save(c);
         });
         invitations.flush();
     }
 
-    private void applySelection(Seance s, List<Adhesion> selected) {
-        ensureDrafts(s);
+    private void applySelection(Seance s, List<Adhesion> selected, boolean notifyWithdrawals) {
         Map<Long, ConvocationEquipe> existing = invitations.findBySeance_IdOrderByIdAsc(s.getId()).stream().filter(ConvocationEquipe::isParticipant).collect(Collectors.toMap(c -> c.getAdherent().getId(), c -> c));
         Set<Long> selectedPeople = selected.stream().map(a -> a.getAdherent().getId()).collect(Collectors.toSet());
         for (ConvocationEquipe c : existing.values()) {
             if (c.isSelectionnee() && !selectedPeople.contains(c.getAdherent().getId())) {
                 c.setSelectionnee(false);
-                if (c.getPublication() != null) queue(s, List.of(c), "RETRAIT", "retire-" + c.getId() + "-" + c.getPublication(), true);
+                if (notifyWithdrawals && c.getPublication() != null) queue(s, List.of(c), "RETRAIT", "retire-" + c.getId() + "-" + c.getPublication(), true);
             }
         }
         for (Adhesion a : selected) {
@@ -425,6 +445,7 @@ public class TeamManagementService {
                 s.getConvocationsEquipe().add(c); invitations.save(c); existing.put(a.getAdherent().getId(), c);
             }
             if (!c.isSelectionnee()) { c.setPublication(null); c.setReponse(null); c.setDateReponse(null); c.setReponduPar(null); }
+            c.setAdhesion(a);
             c.setSelectionnee(true);
         }
         invitations.flush();

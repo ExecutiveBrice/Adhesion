@@ -13,16 +13,6 @@ import static org.mockito.ArgumentMatchers.any;
 class PresenceServicesTest {
     private final PresenceServices service = new PresenceServices();
 
-    @Test void registrationAssignsDefaultTeamWithoutRewritingExistingEventParticipants() {
-        service.activityTeams = mock(ActivityTeamService.class);
-        Adhesion membership = membership(1L, Status.VALIDEE.label);
-        Seance past = event(membership.getActivite());
-        membership.getActivite().getSeances().add(past);
-        service.fillPresences(membership);
-        verify(service.activityTeams).assignNewMembership(membership);
-        assertThat(past.getPresences()).isEmpty();
-    }
-
     @Test void eventUsesOnlyAssignedEligibleMembersAndDeduplicatesSharedTeams() {
         Adhesion valid = membership(1L, Status.VALIDEE.label);
         Adhesion waiting = membership(2L, Status.LISTE_ATTENTE.label);
@@ -51,7 +41,10 @@ class PresenceServicesTest {
         service.presenceRepository = mock(PresenceRepository.class);
         when(service.presenceRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         Adhesion membership = membership(1L, Status.ATTENTE_ADHERENT.label);
-        Presence p = service.addPresenceForSeance(membership, event(membership.getActivite()), true);
+        Seance session = event(membership.getActivite());
+        service.addNewParticipant(membership, session);
+        Presence p = service.addPresenceForSeance(membership, session, true);
+        assertThat(session.getPresences()).containsExactly(p);
         assertThat(p.getPresence()).isTrue(); assertThat(p.getPresencePrevue()).isNull();
     }
     private Adhesion membership(Long id, String status) {

@@ -48,6 +48,9 @@ export class TeamService {
     return this.http.put<Team>(`${this.url}/activities/${id}/equipes/${teamId}/effectif`, { adhesions });
   }
   events(id: number) { return this.http.get<TeamEvent[]>(`${this.url}/equipes/${id}/events`); }
+  resetUpcomingParticipants() {
+    return this.http.post<{ nombreSeances: number }>(`${this.url}/events/reset-upcoming-participants`, {});
+  }
   event(id: number) { return this.http.get<TeamEventDetails>(`${this.url}/events/${id}`); }
   eventMessages(id: number, cursor?: { beforeId?: number; afterId?: number }) {
     let params = new HttpParams();

@@ -47,8 +47,6 @@ public class AdhesionServices {
     AdhesionRepository adhesionRepository;
     @Autowired
     PaiementRepository paiementRepository;
-    @Autowired
-    PresenceServices presenceServices;
     @Autowired ActivityTeamService activityTeams;
     @Autowired
     NotificationRepository notificationRepository;
@@ -240,6 +238,7 @@ public class AdhesionServices {
     public void deleteSurclassement(Long adhesionId) {
         Adhesion adhesion = adhesionRepository.findById(adhesionId).get();
         adhesion.setSurClassement(null);
+        saveMembership(adhesion);
     }
 
     @Value("${image-storage-dir}")
@@ -524,10 +523,7 @@ public class AdhesionServices {
 
 
     public Activite changeActivite(Long adhesionId, Long activiteId) {
-        Adhesion inscription = adhesionRepository.findById(adhesionId).get();
-        Activite activite = activiteServices.getById(activiteId);
-        inscription.setActivite(activite);
-        return saveMembership(inscription).getActivite();
+        return activityTeams.changeActivity(adhesionId, activiteId);
     }
 
     public Adhesion addAccord(Long adhesionId, String nomAccord) {
