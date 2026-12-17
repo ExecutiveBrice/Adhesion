@@ -38,7 +38,7 @@ public record SeanceCalendrierResponse(
         return new SeanceCalendrierResponse(
                 seance.getId(),
                 activite.getId(),
-                nomActivite(seance),
+                titreSeance(seance),
                 activite.getHoraire(),
                 salle != null ? salle.getNom() : seance.getLieuExterieur(),
                 salle != null ? salle.getAdresse() : null,
@@ -62,7 +62,7 @@ public record SeanceCalendrierResponse(
         );
     }
 
-    private static String nomActivite(Seance seance) {
+    static String titreSeance(Seance seance) {
         String descriptif = descriptifSeance(seance);
         return descriptif == null ? seance.getActivite().getNom()
                 : seance.getActivite().getNom() + " – " + descriptif;
