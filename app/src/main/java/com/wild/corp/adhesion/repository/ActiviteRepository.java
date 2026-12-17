@@ -38,4 +38,7 @@ public interface ActiviteRepository extends JpaRepository<Activite, Long>, JpaSp
         order by a.nom, a.id
         """)
     List<Activite> findChatActivities(@Param("userId") Long userId, @Param("excludedStatuses") List<String> excludedStatuses);
+
+    @Query("select distinct a.nom from Activite a where a.nom is not null and trim(a.nom) <> '' order by a.nom")
+    List<String> findNomsDistincts();
 }

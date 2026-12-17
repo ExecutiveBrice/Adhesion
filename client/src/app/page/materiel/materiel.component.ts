@@ -36,9 +36,10 @@ export class MaterielComponent implements OnInit {
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly rechercheMateriel = viewChild<ElementRef<HTMLInputElement>>('rechercheMateriel');
   readonly statutEmprunt = inject(StatutEmpruntService);
-  readonly gestionMateriel = this.utilisateur.roles?.includes('ROLE_LOGISTIQUE') ?? false;
-  readonly peutGererEmpruntsEtHorsService = this.utilisateur.roles?.some(role => role === 'ROLE_ADMIN' || role === 'ROLE_MEMBRECA') ?? false;
-  readonly peutConsulterHistorique = this.peutGererEmpruntsEtHorsService || this.gestionMateriel;
+  readonly administrateur = this.utilisateur.roles?.includes('ROLE_ADMIN') ?? false;
+  readonly gestionMateriel = this.administrateur || (this.utilisateur.roles?.includes('ROLE_LOGISTIQUE') ?? false);
+  readonly peutGererEmprunts = this.utilisateur.roles?.some(role => role === 'ROLE_ADMIN' || role === 'ROLE_MEMBRECA') ?? false;
+  readonly peutConsulterHistorique = this.peutGererEmprunts || this.gestionMateriel;
   readonly peutCreerEvenement = peutCreerEvenementMateriel(this.utilisateur.roles ?? []);
   readonly faSliders = faSliders;
   readonly faTriangleExclamation = faTriangleExclamation;
@@ -162,7 +163,7 @@ export class MaterielComponent implements OnInit {
   }
 
   changerHorsService(materiel: Materiel): void {
-    if (!this.peutGererEmpruntsEtHorsService || this.actionEnCours !== null) return;
+    if (!this.administrateur || this.actionEnCours !== null) return;
     this.actionEnCours = materiel.id;
     const reference = this.modal.open(HorsServiceMaterielModalComponent, {
       centered: true, backdrop: 'static', ariaLabelledBy: 'hors-service-materiel-title',

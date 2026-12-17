@@ -69,7 +69,6 @@ describe('Administration', () => {
     spyOn(component, 'getSalles');
     spyOn(component, 'getTachesSeance');
     spyOn(component, 'getSections');
-    spyOn(component, 'fillLists');
     spyOn(component, 'actualiserSynchronisationNewsletter');
     const userService = TestBed.inject(UserService);
     userService.getAllLite = () => of([

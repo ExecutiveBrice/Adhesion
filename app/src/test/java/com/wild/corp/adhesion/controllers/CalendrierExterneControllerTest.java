@@ -8,6 +8,8 @@ import com.wild.corp.adhesion.security.WebSecurityConfig;
 import com.wild.corp.adhesion.security.jwt.AuthEntryPointJwt;
 import com.wild.corp.adhesion.security.jwt.JwtUtils;
 import com.wild.corp.adhesion.services.ActiviteServices;
+import com.wild.corp.adhesion.services.GoogleAgendaServices;
+import com.wild.corp.adhesion.services.MaterielServices;
 import com.wild.corp.adhesion.services.SalleConfigurationServices;
 import com.wild.corp.adhesion.services.SeanceServices;
 import com.wild.corp.adhesion.services.UserDetailsService;
@@ -34,8 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {CalendrierExterneController.class, SeanceController.class})
-@ContextConfiguration(classes = {CalendrierExterneController.class, SeanceController.class,
+@WebMvcTest(controllers = {CalendrierExterneController.class, ActiviteController.class})
+@ContextConfiguration(classes = {CalendrierExterneController.class, ActiviteController.class,
         WebSecurityConfig.class, AuthEntryPointJwt.class})
 @TestPropertySource(properties = "adhesion.security.calendrier.api-key=test-calendar-key")
 class CalendrierExterneControllerTest {
@@ -51,6 +53,12 @@ class CalendrierExterneControllerTest {
 
     @MockitoBean
     private ActiviteServices activiteServices;
+
+    @MockitoBean
+    private GoogleAgendaServices googleAgendaServices;
+
+    @MockitoBean
+    private MaterielServices materielServices;
 
     @MockitoBean
     private SalleConfigurationServices salleConfigurationServices;
@@ -84,16 +92,19 @@ class CalendrierExterneControllerTest {
     }
 
     @Test
-    void listsActivitiesAndRoomsWithTheApiKey() throws Exception {
-        when(activiteServices.getActivitesCalendrierExterne())
-                .thenReturn(List.of(new ActiviteCalendrierResponse(5L, "Pilates", "Mardi à 18 h", null)));
-        when(salleConfigurationServices.getAll())
-                .thenReturn(List.of(new SalleConfiguration(7L, "Gymnase", "1 rue des Sports", "#4285F4")));
+    void listsOnlyActivityNamesWithTheApiKey() throws Exception {
+        when(activiteServices.getNomsDistincts()).thenReturn(List.of("Pilates", "Yoga"));
 
         mockMvc.perform(get("/externe/v1/activites").header("X-API-Key", KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(5))
-                .andExpect(jsonPath("$[0].nom").value("Pilates"));
+                .andExpect(content().json("[\"Pilates\", \"Yoga\"]"));
+    }
+
+    @Test
+    void listsRoomsWithTheApiKey() throws Exception {
+        when(salleConfigurationServices.getAll())
+                .thenReturn(List.of(new SalleConfiguration(7L, "Gymnase", "1 rue des Sports", "#4285F4")));
+
         mockMvc.perform(get("/externe/v1/salles").header("X-API-Key", KEY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(7))
@@ -124,7 +135,7 @@ class CalendrierExterneControllerTest {
         var administrator = user("admin@example.org").roles("ADMIN");
         mockMvc.perform(calendarRequest().with(administrator)).andExpect(status().isUnauthorized());
         mockMvc.perform(head(PATH).with(administrator)).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/seance").header("X-API-Key", KEY)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/activite/managed/1").header("X-API-Key", KEY)).andExpect(status().isUnauthorized());
         verifyNoInteractions(seanceServices);
     }
 

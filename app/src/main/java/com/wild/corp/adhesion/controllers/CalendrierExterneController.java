@@ -1,6 +1,5 @@
 package com.wild.corp.adhesion.controllers;
 
-import com.wild.corp.adhesion.models.resources.ActiviteCalendrierResponse;
 import com.wild.corp.adhesion.models.resources.SalleConfiguration;
 import com.wild.corp.adhesion.models.resources.SeanceCalendrierExterneResponse;
 import com.wild.corp.adhesion.security.CalendrierApiKeyAuthorization;
@@ -40,7 +39,7 @@ public class CalendrierExterneController {
 
     @Operation(summary = "Consulter les séances entre deux dates incluses",
             description = "L'écart maximal entre les dates est de 370 jours. Une période sans séances renvoie un tableau vide. "
-                    + "Les champs activite.id et salle.id correspondent aux identifiants des listes d'activités et de salles.")
+                    + "Utiliser activite.nom et salle.id pour filtrer les séances à partir des listes d'activités et de salles.")
     @ApiResponse(responseCode = "200", description = "Séances de la période demandée")
     @ApiResponse(responseCode = "400", description = "Dates manquantes ou période invalide")
     @GetMapping(CalendrierApiKeyAuthorization.SEANCES)
@@ -52,11 +51,12 @@ public class CalendrierExterneController {
         return seanceServices.getCalendrierExterne(dateDebut, dateFin);
     }
 
-    @Operation(summary = "Lister les activités du calendrier")
-    @ApiResponse(responseCode = "200", description = "Activités triées par nom")
+    @Operation(summary = "Lister les noms d'activités distincts",
+            description = "Chaque nom correspond au champ activite.nom des séances. Les noms vides sont ignorés.")
+    @ApiResponse(responseCode = "200", description = "Tableau de noms d'activités uniques, triés par nom")
     @GetMapping(CalendrierApiKeyAuthorization.ACTIVITES)
-    public List<ActiviteCalendrierResponse> getActivites() {
-        return activiteServices.getActivitesCalendrierExterne();
+    public List<String> getNomsActivites() {
+        return activiteServices.getNomsDistincts();
     }
 
     @Operation(summary = "Lister les salles du calendrier")

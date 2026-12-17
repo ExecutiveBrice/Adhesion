@@ -285,22 +285,17 @@ describe('Matériel et emprunts', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Événement créé et matériel réservé.');
   });
 
-  it('permet à l’administrateur de restituer un emprunt sans lui donner les boutons de gestion', () => {
+  it('permet à l’administrateur de restituer un emprunt et de gérer le matériel', () => {
     service.getAll.and.returnValue(of([{ ...emprunte, emprunteurId: 4, emprunts: emprunte.emprunts!.map(e => ({ ...e, emprunteurId: 4 })) }]));
     afficher();
     expect(fixture.nativeElement.querySelector('[aria-label="Restituer Vidéoprojecteur"]')).toBeNull();
     fixture.destroy();
     storage.getUser.and.returnValue({ id: 3, roles: ['ROLE_ADMIN'] });
-    const admin = afficher();
-    expect(fixture.nativeElement.textContent).not.toContain('Ajouter du matériel');
-    expect(fixture.nativeElement.textContent).not.toContain('Gérer les zonages');
-    expect(fixture.nativeElement.querySelector('[aria-label="Modifier Vidéoprojecteur"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('[aria-label="Ajouter une photo de Vidéoprojecteur"]')).toBeNull();
+    afficher();
+    expect(fixture.nativeElement.textContent).toContain('Ajouter du matériel');
+    expect(fixture.nativeElement.textContent).toContain('Gérer les zonages');
+    expect(fixture.nativeElement.querySelector('[aria-label="Modifier Vidéoprojecteur"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-label="Restituer Vidéoprojecteur"]')).not.toBeNull();
-    admin.parametrer();
-    admin.modifier(disponible);
-    admin.gererZonages();
-    expect(TestBed.inject(NgbModal).open).not.toHaveBeenCalled();
   });
 
   it('empêche d’ouvrir deux formulaires pendant une opération', () => {
@@ -495,8 +490,8 @@ describe('Matériel et emprunts', () => {
     expect(fixture.nativeElement.querySelector('[aria-label="Restituer Tables"]')).not.toBeNull();
   });
 
-  it('permet à un membre du CA de signaler un problème sur du matériel emprunté par un autre membre', async () => {
-    storage.getUser.and.returnValue({ id: 9, roles: ['ROLE_MEMBRECA'] });
+  it('permet à un administrateur de signaler un problème sur du matériel emprunté par un autre membre', async () => {
+    storage.getUser.and.returnValue({ id: 9, roles: ['ROLE_ADMIN'] });
     const stock = { ...emprunte, quantiteTotale: 2, quantiteDisponible: 1 };
     service.getAll.and.returnValue(of([stock]));
     let terminer!: (materiel: Materiel) => void;

@@ -85,6 +85,20 @@ public class MaterielController {
         return service.restituer(id, authentication.getName(), administrateur(authentication), request);
     }
 
+    @PostMapping("/{id}/reservations/{reservationId}/emprunt")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA')")
+    public MaterielResponse commencerReservation(@PathVariable Long id, @PathVariable Long reservationId,
+            Authentication authentication) {
+        return service.commencerReservation(id, reservationId, authentication.getName(), administrateur(authentication));
+    }
+
+    @DeleteMapping("/{id}/reservations/{reservationId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA')")
+    public MaterielResponse annulerReservation(@PathVariable Long id, @PathVariable Long reservationId,
+            Authentication authentication) {
+        return service.annulerReservation(id, reservationId, authentication.getName(), administrateur(authentication));
+    }
+
     @GetMapping("/membres-ca")
     @PreAuthorize("hasRole('ADMIN')")
     public List<MembreCAMaterielResponse> getMembresCA() { return service.getMembresCA(); }

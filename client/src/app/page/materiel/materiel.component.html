@@ -54,7 +54,7 @@
               @if (quantiteAVenir > 0) { <span class="badge text-bg-info">{{quantiteAVenir}} à venir</span> }
               @if ((materiel.quantiteDisponible ?? 0) > 0) { <span class="badge text-bg-success">{{materiel.quantiteDisponible}} disponible(s)</span> }
               @else { <span class="badge text-bg-secondary">Aucun disponible</span> }
-              <button type="button" class="btn btn-sm" [class.btn-secondary]="!materiel.horsService" [class.btn-danger]="materiel.horsService" [id]="'materielHS' + materiel.id" [attr.aria-pressed]="materiel.horsService" [attr.aria-label]="'Hors service : ' + materiel.nom" title="Gérer la quantité hors service" [disabled]="!peutGererEmpruntsEtHorsService || actionEnCours !== null" (click)="changerHorsService(materiel)">HS : {{materiel.quantiteHorsService ?? 0}}</button>
+              <button type="button" class="btn btn-sm" [class.btn-secondary]="!materiel.horsService" [class.btn-danger]="materiel.horsService" [id]="'materielHS' + materiel.id" [attr.aria-pressed]="materiel.horsService" [attr.aria-label]="'Hors service : ' + materiel.nom" title="Gérer la quantité hors service" [disabled]="!administrateur || actionEnCours !== null" (click)="changerHorsService(materiel)">HS : {{materiel.quantiteHorsService ?? 0}}</button>
             </div>
             <dl class="materiel-details">
               <div><dt>Stock total</dt><dd>{{materiel.quantiteTotale ?? 1}}</dd></div>

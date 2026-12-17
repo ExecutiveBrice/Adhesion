@@ -30,6 +30,19 @@ class MaterielControllerTest {
     @MockitoBean(name = "materielServices") private MaterielServices service;
 
     @Test
+    void reservationActionsUseTheAuthenticatedMemberAndTheSelectedReservation() throws Exception {
+        mvc.perform(delete("/materiel/2/reservations/4").with(user("ca").roles("MEMBRECA")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/materiel/2/reservations/4/emprunt").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/materiel/2/reservations/4").with(user("logistique").roles("LOGISTIQUE")))
+                .andExpect(status().isForbidden());
+        verify(service).annulerReservation(2L, 4L, "ca", false);
+        verify(service).commencerReservation(2L, 4L, "admin", true);
+        verify(service, never()).annulerReservation(2L, 4L, "logistique", false);
+    }
+
+    @Test
     void calendarUsesIsoDatesAndTheSameReadPermissionsAsMaterial() throws Exception {
         for (String role : new String[] {"ADMIN", "MEMBRECA", "LOGISTIQUE"}) {
             mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31")

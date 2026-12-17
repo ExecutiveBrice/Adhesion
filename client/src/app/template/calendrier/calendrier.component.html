@@ -125,8 +125,7 @@
                 <fa-icon class="icone-etat-calendrier" [ngClass]="classeEtat(evenement.etatSeance)" [icon]="iconeEtat(evenement.etatSeance)" [title]="etatLibelle(evenement.etatSeance)" [attr.aria-label]="etatLibelle(evenement.etatSeance)"></fa-icon>
               }@if (evenement.source === 'RESERVATION_SALLE') {
                 <span class="text-truncate">{{evenement.lieu}}</span>
-              }</div>
-<app-responsabilites-seance [responsabilites]="evenement.responsabilites"></app-responsabilites-seance></button>
+              }<app-responsabilites-seance [responsabilites]="evenement.responsabilites"></app-responsabilites-seance></button>
             }
           </div>
         </div>
