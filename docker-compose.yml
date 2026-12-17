@@ -42,6 +42,7 @@ services:
       - DNS_NAME=${DNS_NAME}
       # Origines publiques, y compris lorsque Traefik termine le HTTPS.
       - ADHESION_SECURITY_CORS_ALLOWED_ORIGINS=${ADHESION_SECURITY_CORS_ALLOWED_ORIGINS:-https://${DNS_NAME},https://www.${DNS_NAME}}
+      - ADHESION_CALENDRIER_API_KEY=${ADHESION_CALENDRIER_API_KEY:-}
       - JWT_SECRET=${JWT_SECRET}
       - SERVER_PORT=8000
       - BREVO_APIKEY_PRIVATE=${BREVO_APIKEY_PRIVATE}

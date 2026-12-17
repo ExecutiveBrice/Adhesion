@@ -23,7 +23,7 @@ public class SalleConfigurationServices {
     @Transactional
     public List<SalleConfiguration> getAll() {
         return salleRepository.findAllByOrderByNomAsc().stream()
-                .map(this::toConfiguration)
+                .map(SalleConfiguration::from)
                 .toList();
     }
 
@@ -35,7 +35,7 @@ public class SalleConfigurationServices {
                 .adresse(normalisee.adresse())
                 .couleur(normalisee.couleur())
                 .build();
-        return toConfiguration(salleRepository.save(salle));
+        return SalleConfiguration.from(salleRepository.save(salle));
     }
 
     @Transactional
@@ -46,7 +46,7 @@ public class SalleConfigurationServices {
         salle.setNom(normalisee.nom());
         salle.setAdresse(normalisee.adresse());
         salle.setCouleur(normalisee.couleur());
-        return toConfiguration(salleRepository.save(salle));
+        return SalleConfiguration.from(salleRepository.save(salle));
     }
 
     @Transactional
@@ -77,10 +77,6 @@ public class SalleConfigurationServices {
 
     private String nettoyer(String valeur) {
         return valeur == null ? "" : valeur.trim();
-    }
-
-    private SalleConfiguration toConfiguration(Salle salle) {
-        return new SalleConfiguration(salle.getId(), salle.getNom(), salle.getAdresse(), salle.getCouleur());
     }
 
     private ResponseStatusException configurationInvalide(String message) {

@@ -8,11 +8,16 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.function.Supplier;
 
 public final class CalendrierApiKeyAuthorization implements AuthorizationManager<RequestAuthorizationContext> {
 
-    public static final String PATH = "/externe/v1/seances";
+    public static final String BASE_PATH = "/externe/v1";
+    public static final String SEANCES = "/seances";
+    public static final String ACTIVITES = "/activites";
+    public static final String SALLES = "/salles";
+    public static final List<String> PATHS = List.of(BASE_PATH + SEANCES, BASE_PATH + ACTIVITES, BASE_PATH + SALLES);
     public static final String HEADER = "X-API-Key";
 
     private final byte[] expectedKey;

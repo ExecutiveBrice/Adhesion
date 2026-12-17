@@ -1,6 +1,7 @@
 package com.wild.corp.adhesion.services;
 
 import com.wild.corp.adhesion.models.*;
+import com.wild.corp.adhesion.models.resources.SeanceCalendrierExterneResponse;
 import com.wild.corp.adhesion.models.resources.SeanceCalendrierResponse;
 import com.wild.corp.adhesion.models.resources.SeanceResponse;
 import com.wild.corp.adhesion.repository.ActiviteRepository;
@@ -70,6 +71,12 @@ public class SeanceServices {
         return getCalendrier(dateDebut, dateFin, null);
     }
 
+    public List<SeanceCalendrierExterneResponse> getCalendrierExterne(LocalDate dateDebut, LocalDate dateFin) {
+        return trouverSeancesCalendrier(dateDebut, dateFin, null, null).stream()
+                .map(SeanceCalendrierExterneResponse::from)
+                .toList();
+    }
+
     public List<SeanceCalendrierResponse> getCalendrier(LocalDate dateDebut, LocalDate dateFin, UUID tribuUuid) {
         return getCalendrier(dateDebut, dateFin, tribuUuid, null);
     }
@@ -104,12 +111,19 @@ public class SeanceServices {
 
     private List<SeanceCalendrierResponse> getCalendrier(LocalDate dateDebut, LocalDate dateFin, UUID tribuUuid,
                                                           Long adherentId) {
+        return trouverSeancesCalendrier(dateDebut, dateFin, tribuUuid, adherentId).stream()
+                .map(SeanceCalendrierResponse::from)
+                .toList();
+    }
+
+    private List<Seance> trouverSeancesCalendrier(LocalDate dateDebut, LocalDate dateFin, UUID tribuUuid,
+                                                  Long adherentId) {
         validatePeriod(dateDebut, dateFin);
 
         LocalDateTime debut = dateDebut.atStartOfDay();
         LocalDateTime fin = dateFin.plusDays(1).atStartOfDay();
         List<String> statutsExclus = List.of(Status.LISTE_ATTENTE.label, Status.ANNULEE.label);
-        List<Seance> seances = adherentId != null
+        return adherentId != null
                 ? seanceRepository.findAllByAdherentAndStatutNonExcluAndDebutBetweenOrderByDebut(
                     adherentId, statutsExclus, debut, fin)
                 : tribuUuid == null
@@ -117,10 +131,6 @@ public class SeanceServices {
                     : seanceRepository.findAllByTribuAndStatutNonExcluAndDebutBetweenOrderByDebut(
                     tribuUuid,
                     statutsExclus, debut, fin);
-        return seances
-                .stream()
-                .map(SeanceCalendrierResponse::from)
-                .toList();
     }
 
     private void validatePeriod(LocalDate dateDebut, LocalDate dateFin) {

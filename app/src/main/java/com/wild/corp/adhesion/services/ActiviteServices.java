@@ -1,6 +1,7 @@
 package com.wild.corp.adhesion.services;
 
 import com.wild.corp.adhesion.models.*;
+import com.wild.corp.adhesion.models.resources.ActiviteCalendrierResponse;
 import com.wild.corp.adhesion.models.resources.SeanceResponse;
 import com.wild.corp.adhesion.repository.ActiviteNm1Repository;
 import com.wild.corp.adhesion.repository.ActiviteRepository;
@@ -105,6 +106,12 @@ public class ActiviteServices {
         List<Activite> activites = activiteRepository.findAll();
         activites.forEach(this::completerCompteurs);
         return activites;
+    }
+
+    public List<ActiviteCalendrierResponse> getActivitesCalendrierExterne() {
+        return activiteRepository.findAll(ACTIVITE_SORT).stream()
+                .map(ActiviteCalendrierResponse::from)
+                .toList();
     }
 
     public Page<Activite> getPage(String search, Integer tarif, Boolean complete, Boolean reinscription,

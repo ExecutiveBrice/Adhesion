@@ -1,9 +1,14 @@
 package com.wild.corp.adhesion.controllers;
 
-import com.wild.corp.adhesion.models.resources.SeanceCalendrierResponse;
+import com.wild.corp.adhesion.models.resources.ActiviteCalendrierResponse;
+import com.wild.corp.adhesion.models.resources.SalleConfiguration;
+import com.wild.corp.adhesion.models.resources.SeanceCalendrierExterneResponse;
 import com.wild.corp.adhesion.security.CalendrierApiKeyAuthorization;
+import com.wild.corp.adhesion.services.ActiviteServices;
+import com.wild.corp.adhesion.services.SalleConfigurationServices;
 import com.wild.corp.adhesion.services.SeanceServices;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -17,24 +22,47 @@ import java.time.LocalDate;
 import java.util.List;
 
 @RestController
-@RequestMapping(CalendrierApiKeyAuthorization.PATH)
+@RequestMapping(path = CalendrierApiKeyAuthorization.BASE_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+@SecurityRequirement(name = "calendrierApiKey")
+@ApiResponse(responseCode = "401", description = "Clé d'API manquante ou invalide")
 public class CalendrierExterneController {
 
     private final SeanceServices seanceServices;
+    private final ActiviteServices activiteServices;
+    private final SalleConfigurationServices salleConfigurationServices;
 
-    public CalendrierExterneController(SeanceServices seanceServices) {
+    public CalendrierExterneController(SeanceServices seanceServices, ActiviteServices activiteServices,
+                                       SalleConfigurationServices salleConfigurationServices) {
         this.seanceServices = seanceServices;
+        this.activiteServices = activiteServices;
+        this.salleConfigurationServices = salleConfigurationServices;
     }
 
     @Operation(summary = "Consulter les séances entre deux dates incluses",
-            security = @SecurityRequirement(name = "calendrierApiKey"))
+            description = "L'écart maximal entre les dates est de 370 jours. Une période sans séances renvoie un tableau vide. "
+                    + "Les champs activite.id et salle.id correspondent aux identifiants des listes d'activités et de salles.")
     @ApiResponse(responseCode = "200", description = "Séances de la période demandée")
     @ApiResponse(responseCode = "400", description = "Dates manquantes ou période invalide")
-    @ApiResponse(responseCode = "401", description = "Clé d'API manquante ou invalide")
-    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<SeanceCalendrierResponse> getSeances(
+    @GetMapping(CalendrierApiKeyAuthorization.SEANCES)
+    public List<SeanceCalendrierExterneResponse> getSeances(
+            @Parameter(description = "Premier jour de la période", example = "2026-09-01")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
+            @Parameter(description = "Dernier jour de la période", example = "2026-09-30")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin) {
-        return seanceServices.getCalendrier(dateDebut, dateFin);
+        return seanceServices.getCalendrierExterne(dateDebut, dateFin);
+    }
+
+    @Operation(summary = "Lister les activités du calendrier")
+    @ApiResponse(responseCode = "200", description = "Activités triées par nom")
+    @GetMapping(CalendrierApiKeyAuthorization.ACTIVITES)
+    public List<ActiviteCalendrierResponse> getActivites() {
+        return activiteServices.getActivitesCalendrierExterne();
+    }
+
+    @Operation(summary = "Lister les salles du calendrier")
+    @ApiResponse(responseCode = "200", description = "Salles triées par nom")
+    @GetMapping(CalendrierApiKeyAuthorization.SALLES)
+    public List<SalleConfiguration> getSalles() {
+        return salleConfigurationServices.getAll();
     }
 }
