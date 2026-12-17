@@ -16,8 +16,12 @@ public class ActiviteController {
     private final ActiviteServices activities;
     private final SeanceServices events;
     private final GoogleAgendaServices google;
-    public ActiviteController(ActiviteServices activities, SeanceServices events, GoogleAgendaServices google) {
+    private final MaterielServices materielServices;
+
+    public ActiviteController(ActiviteServices activities, SeanceServices events, GoogleAgendaServices google,
+            MaterielServices materielServices) {
         this.activities = activities; this.events = events; this.google = google;
+        this.materielServices = materielServices;
     }
     @GetMapping("/all") @PreAuthorize("hasRole('USER')")
     public ResponseEntity<?> all() { return ResponseEntity.ok(activities.getAll()); }
@@ -58,6 +62,12 @@ public class ActiviteController {
     @GetMapping("/calendrier/attente-reponse") @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<SeanceCalendrierResponse>> pendingReplies(Authentication user) {
         return ResponseEntity.ok(events.getEvenementsAttenteReponse(user.getName()));
+    }
+    @GetMapping("/calendrier/reservations-salles")
+    public List<ReservationSalleCalendrierResponse> getReservationsSalle(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin) {
+        return materielServices.getReservationsSalle(dateDebut, dateFin);
     }
     @GetMapping("/calendrier/google")
     public ResponseEntity<CalendrierGoogleResponse> googleCalendar(

@@ -3,16 +3,18 @@ import { ChangeDetectorRef, Component, ElementRef, inject, OnInit, viewChild } f
 import { FormsModule } from '@angular/forms';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faSliders, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { forkJoin } from 'rxjs';
+import { peutCreerEvenementMateriel } from '../../_helpers/materiel.guard';
 import { MaterielService } from '../../_services/materiel.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
 import { registerApiViewRefresh } from '../../_services/api-render.service';
 import { StatutEmpruntService } from '../../_services/statut-emprunt.service';
-import { EmpruntCalendrierMateriel, Materiel, Zonage } from '../../models/materiel';
+import { ToastService } from '../../_services/toast.service';
+import { EmpruntCalendrierMateriel, EmpruntMateriel, Materiel, Zonage } from '../../models/materiel';
 import { MaterielModalComponent } from '../../template/materiel-modal/materiel-modal.component';
-import { EmpruntMaterielModalComponent } from '../../template/emprunt-materiel-modal/emprunt-materiel-modal.component';
-import { HistoriqueMaterielModalComponent } from '../../template/historique-materiel-modal/historique-materiel-modal.component';
+import { EvenementMaterielModalComponent } from '../../template/evenement-materiel-modal/evenement-materiel-modal.component';
+import { HistoriqueMaterielModalComponent, OperationReservation } from '../../template/historique-materiel-modal/historique-materiel-modal.component';
 import { ModificationMateriel, ModifierMaterielModalComponent } from '../../template/modifier-materiel-modal/modifier-materiel-modal.component';
 import { HorsServiceMaterielModalComponent } from '../../template/hors-service-materiel-modal/hors-service-materiel-modal.component';
 import { ZonagesModalComponent } from '../../template/zonages-modal/zonages-modal.component';
@@ -27,22 +29,24 @@ import { CalendrierMaterielComponent } from '../../template/calendrier-materiel/
 export class MaterielComponent implements OnInit {
   private readonly apiViewRefresh = registerApiViewRefresh();
   private readonly service = inject(MaterielService);
+  private readonly toast = inject(ToastService);
   private readonly storage = inject(TokenStorageService);
+  private readonly utilisateur: { id?: number; roles?: string[] } = this.storage.getUser();
   private readonly modal = inject(NgbModal);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly rechercheMateriel = viewChild<ElementRef<HTMLInputElement>>('rechercheMateriel');
   readonly statutEmprunt = inject(StatutEmpruntService);
-  readonly administrateur = this.storage.getUser().roles?.includes('ROLE_ADMIN') ?? false;
-  readonly gestionMateriel = this.administrateur || (this.storage.getUser().roles?.includes('ROLE_LOGISTIQUE') ?? false);
-  readonly peutEmprunter = this.administrateur || (this.storage.getUser().roles?.includes('ROLE_MEMBRECA') ?? false);
-  readonly utilisateurId: number = this.storage.getUser().id;
+  readonly gestionMateriel = this.utilisateur.roles?.includes('ROLE_LOGISTIQUE') ?? false;
+  readonly peutGererEmpruntsEtHorsService = this.utilisateur.roles?.some(role => role === 'ROLE_ADMIN' || role === 'ROLE_MEMBRECA') ?? false;
+  readonly peutConsulterHistorique = this.peutGererEmpruntsEtHorsService || this.gestionMateriel;
+  readonly peutCreerEvenement = peutCreerEvenementMateriel(this.utilisateur.roles ?? []);
   readonly faSliders = faSliders;
+  readonly faTriangleExclamation = faTriangleExclamation;
   materiels: Materiel[] = [];
   zonages: Zonage[] = [];
   chargement = true;
   actionEnCours: number | null = null;
   erreur = '';
-  message = '';
   recherche = '';
   zonageId: number | null = null;
   statut = '';
@@ -66,6 +70,14 @@ export class MaterielComponent implements OnInit {
     });
   }
 
+  get conflitsMateriel(): boolean {
+    return this.materiels.some(materiel => this.enConflit(materiel));
+  }
+
+  enConflit(materiel: Materiel): boolean {
+    return materiel.emprunts?.some(emprunt => emprunt.conflit) ?? false;
+  }
+
   get materielsFiltres(): Materiel[] {
     const recherche = this.recherche.trim().toLocaleLowerCase('fr');
     return this.materiels.filter(materiel =>
@@ -83,45 +95,74 @@ export class MaterielComponent implements OnInit {
     this.rechercheMateriel()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  peutRestituer(materiel: Materiel): boolean {
-    return this.peutEmprunter && (materiel.emprunts ?? []).some(e => this.administrateur || e.emprunteurId === this.utilisateurId);
+  annulerReservationCalendrier({ materielId, materielNom, emprunt }: EmpruntCalendrierMateriel): void {
+    if (this.statutEmprunt.statut(emprunt) !== 'À venir' || !this.statutEmprunt.peutGerer(emprunt, this.utilisateur)) return;
+    this.historique({ id: materielId, nom: materielNom }, emprunt);
   }
 
-  emprunter(materiel: Materiel): void {
-    if (!this.peutEmprunter || (materiel.quantiteDisponible ?? 0) < 1 || this.actionEnCours !== null) return;
-    this.ouvrirOperation(materiel, false);
+  restituerEmpruntCalendrier({ materielId, materielNom, emprunt }: EmpruntCalendrierMateriel): void {
+    this.restituer({ id: materielId, nom: materielNom, emprunts: [emprunt] });
   }
 
-  restituer(materiel: Materiel): void {
+  peutRestituer(materiel: Pick<Materiel, 'emprunts'>): boolean {
+    return (materiel.emprunts ?? []).some(emprunt =>
+      this.statutEmprunt.statut(emprunt) === 'En cours' && this.statutEmprunt.peutGerer(emprunt, this.utilisateur));
+  }
+
+  creerEvenement(): void {
+    if (!this.peutCreerEvenement || this.actionEnCours !== null) return;
+    this.actionEnCours = 0;
+    const reference = this.modal.open(EvenementMaterielModalComponent, {
+      centered: true, backdrop: 'static', size: 'lg', scrollable: true, ariaLabelledBy: 'evenement-materiel-title',
+      beforeDismiss: () => !reference.componentInstance.enregistrement
+    });
+    reference.result.then((materiels: Materiel[]) => {
+      const modifications = new Map(materiels.map(materiel => [materiel.id, materiel]));
+      this.materiels = this.materiels.map(materiel => modifications.get(materiel.id) ?? materiel);
+      this.actionEnCours = null;
+      this.erreur = '';
+      this.toast.success(materiels.length ? 'Événement créé et matériel réservé.' : 'Événement créé et salle réservée.', 'Matériel');
+      this.changeDetector.markForCheck();
+    }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
+  }
+
+  restituer(materiel: Pick<Materiel, 'id' | 'nom' | 'emprunts'>): void {
     if (!this.peutRestituer(materiel) || this.actionEnCours !== null) return;
-    this.ouvrirOperation(materiel, true);
-  }
-
-  private ouvrirOperation(materiel: Materiel, retour: boolean): void {
     this.actionEnCours = materiel.id;
-    const reference = this.modal.open(retour ? RetourMaterielModalComponent : EmpruntMaterielModalComponent, {
-      centered: true, backdrop: 'static', ariaLabelledBy: retour ? 'retour-materiel-title' : 'emprunt-materiel-title',
-      size: retour ? undefined : 'lg', scrollable: true,
+    const reference = this.modal.open(RetourMaterielModalComponent, {
+      centered: true, backdrop: 'static', ariaLabelledBy: 'retour-materiel-title', scrollable: true,
       beforeDismiss: () => !reference.componentInstance.enregistrement
     });
     reference.componentInstance.materiel = materiel;
     reference.result.then((resultat: Materiel) => {
       this.materiels = this.materiels.map(item => item.id === resultat.id ? resultat : item);
       this.actionEnCours = null;
-      this.message = retour ? 'Retour enregistré.' : 'Emprunt enregistré.';
+      this.toast.success('Retour enregistré.', 'Matériel');
       this.erreur = '';
       this.changeDetector.markForCheck();
     }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
   }
 
-  historique(materiel: Materiel): void {
-    const reference = this.modal.open(HistoriqueMaterielModalComponent, { centered: true, scrollable: true, ariaLabelledBy: 'historique-materiel-title' });
+  historique(materiel: Pick<Materiel, 'id' | 'nom'>, reservation?: EmpruntMateriel): void {
+    if (!this.peutConsulterHistorique || this.actionEnCours !== null) return;
+    this.actionEnCours = materiel.id;
+    const reference = this.modal.open(HistoriqueMaterielModalComponent, {
+      centered: true, scrollable: true, ariaLabelledBy: 'historique-materiel-title',
+      beforeDismiss: () => !reference.componentInstance.enregistrement
+    });
     reference.componentInstance.materiel = materiel;
-    reference.result.catch(() => {});
+    reference.componentInstance.reservation = reservation;
+    reference.result.then(({ materiel, message }: OperationReservation) => {
+      this.materiels = this.materiels.map(item => item.id === materiel.id ? materiel : item);
+      this.actionEnCours = null;
+      this.toast.success(message, 'Matériel');
+      this.erreur = '';
+      this.changeDetector.markForCheck();
+    }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
   }
 
   changerHorsService(materiel: Materiel): void {
-    if (!this.administrateur || this.actionEnCours !== null) return;
+    if (!this.peutGererEmpruntsEtHorsService || this.actionEnCours !== null) return;
     this.actionEnCours = materiel.id;
     const reference = this.modal.open(HorsServiceMaterielModalComponent, {
       centered: true, backdrop: 'static', ariaLabelledBy: 'hors-service-materiel-title',
@@ -131,7 +172,7 @@ export class MaterielComponent implements OnInit {
     reference.result.then((resultat: Materiel) => {
       this.materiels = this.materiels.map(item => item.id === resultat.id ? resultat : item);
       this.actionEnCours = null;
-      this.message = 'État du matériel enregistré.';
+      this.toast.success('État du matériel enregistré.', 'Matériel');
       this.erreur = '';
       this.changeDetector.markForCheck();
     }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
@@ -146,7 +187,7 @@ export class MaterielComponent implements OnInit {
     reference.componentInstance.zonages = this.zonages;
     reference.result.then((materiel: Materiel) => {
       this.materiels = [...this.materiels, materiel].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-      this.message = 'Matériel ajouté.';
+      this.toast.success('Matériel ajouté.', 'Matériel');
       this.erreur = '';
       this.changeDetector.markForCheck();
     }, () => {});
@@ -164,11 +205,11 @@ export class MaterielComponent implements OnInit {
     reference.result.then((resultat: ModificationMateriel) => {
       if ('supprimeId' in resultat) {
         this.materiels = this.materiels.filter(item => item.id !== resultat.supprimeId);
-        this.message = 'Matériel supprimé.';
+        this.toast.success('Matériel supprimé.', 'Matériel');
       } else {
         this.materiels = this.materiels.map(item => item.id === resultat.materiel.id ? resultat.materiel : item)
           .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
-        this.message = 'Matériel modifié.';
+        this.toast.success('Matériel modifié.', 'Matériel');
       }
       this.erreur = '';
       this.actionEnCours = null;

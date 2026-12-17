@@ -134,10 +134,11 @@ describe('CalendrierComponent : périmètre adhérent', () => {
   let params: jasmine.SpyObj<ParamService>;
 
   beforeEach(() => {
-    activites = jasmine.createSpyObj('ActiviteService', ['getCalendrier', 'getCalendrierAdherent', 'getCalendrierGoogle']);
+    activites = jasmine.createSpyObj('ActiviteService', ['getCalendrier', 'getCalendrierAdherent', 'getCalendrierGoogle', 'getReservationsSalle']);
     params = jasmine.createSpyObj('ParamService', ['getAgendasGoogle']);
     activites.getCalendrier.and.returnValue(of([]));
     activites.getCalendrierAdherent.and.returnValue(of([]));
+    activites.getReservationsSalle.and.returnValue(of([]));
     activites.getCalendrierGoogle.and.returnValue(of({ evenements: [], erreurs: [] }));
     params.getAgendasGoogle.and.returnValue(of([]));
     TestBed.configureTestingModule({

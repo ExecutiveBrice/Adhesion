@@ -2,12 +2,12 @@ import { ChangeDetectorRef, Component, DestroyRef, Input, OnChanges, OnInit, Sim
 import { EvenementModalService } from '../../_services/evenement-modal.service';
 import { Router } from '@angular/router';
 import { Evenement, evenementSeance, evenementGoogle } from '../../models/evenement';
-import { catchError, forkJoin, of } from 'rxjs';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActiviteService } from 'src/app/_services/activite.service';
 import { ParamService } from 'src/app/_services/param.service';
 import { AgendaGoogleConfiguration } from 'src/app/models';
-import { EvenementGoogleAgenda, SeanceCalendrier } from 'src/app/models/seance';
+import { EvenementGoogleAgenda, ReservationSalleCalendrier, SeanceCalendrier } from 'src/app/models/seance';
 import { faCalendarPlus, faCheck, faChevronLeft, faChevronRight, faFileArrowDown, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { NgClass, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -40,6 +40,7 @@ export class CalendrierComponent implements OnInit, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
   private readonly modales = inject(EvenementModalService);
   private readonly router = inject(Router);
+  private chargementEnCours?: Subscription;
 
   @Input() tribuUuid?: string;
   @Input() adherentId?: number;
@@ -60,6 +61,7 @@ export class CalendrierComponent implements OnInit, OnChanges {
   popupJourOuverte = false;
   chargementCalendrier = false;
   erreurCalendrier = '';
+  erreurReservationsSalle = '';
   agendasGoogle: AgendaGoogleConfiguration[] = [];
   googleAgendaIds: string[] = [];
   googleAgendaErreur = '';
@@ -167,11 +169,13 @@ export class CalendrierComponent implements OnInit, OnChanges {
   }
 
   chargerCalendrier(): void {
+    this.chargementEnCours?.unsubscribe();
     const debut = this.affichage === 'liste' ? this.aujourdhui() : this.premierJourSemaineCourante();
     const fin = new Date(debut);
     if (this.affichage === 'liste') fin.setTime(this.finVisibilite().getTime());
     else fin.setDate(fin.getDate() + 6);
     this.chargementCalendrier = true; this.erreurCalendrier = ''; this.googleAgendaErreur = '';
+    this.erreurReservationsSalle = '';
     const dateDebut = this.dateIso(debut); const dateFin = this.dateIso(fin);
     const seances$ = this.chargerSeances(dateDebut, dateFin).pipe(catchError(() => {
       this.erreurCalendrier = "Le calendrier des événements n'est pas disponible pour le moment.";
@@ -181,12 +185,17 @@ export class CalendrierComponent implements OnInit, OnChanges {
       this.googleAgendaErreur = "Les agendas Google publics ne sont pas disponibles pour le moment.";
       return of({ evenements: [] as EvenementGoogleAgenda[], erreurs: [] });
     })) : of({ evenements: [] as EvenementGoogleAgenda[], erreurs: [] });
-    forkJoin({ seances: seances$, google: google$ }).subscribe(({ seances, google }) => {
-      this.googleAgendaErreur ||= google.erreurs.join(' ');
-      this.construireCalendrier(debut, seances, google.evenements);
-      this.chargementCalendrier = false;
-
-    });
+    const reservations$ = (this.tribuUuid || this.adherentId != null) ? of([] as ReservationSalleCalendrier[])
+      : this.activiteService.getReservationsSalle(dateDebut, dateFin).pipe(catchError(() => {
+        this.erreurReservationsSalle = 'Les réservations de salles sont temporairement indisponibles.';
+        return of([] as ReservationSalleCalendrier[]);
+      }));
+    this.chargementEnCours = forkJoin({ seances: seances$, google: google$, reservations: reservations$ })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ seances, google, reservations }) => {
+        this.googleAgendaErreur ||= google.erreurs.join(' ');
+        this.construireCalendrier(debut, seances, google.evenements, reservations);
+        this.chargementCalendrier = false;
+      });
   }
 
   heure(dateHeure: string): string { return dateHeure?.substring(11, 16) || ''; }
@@ -195,9 +204,12 @@ export class CalendrierComponent implements OnInit, OnChanges {
   classeEtat(etat?: SeanceCalendrier['etatSeance']): string { return `etat-${(etat || 'PROGRAMMEE').toLowerCase()}`; }
   heureEvenement(evenement: EvenementCalendrier): string { return evenement.journeeEntiere ? 'Journée' : this.heure(evenement.debut); }
   classeEvenement(evenement: EvenementCalendrier): string { return evenement.source === 'GOOGLE' ? 'source-google' : this.classeEtat(evenement.etatSeance); }
-  couleurEvenement(evenement: EvenementCalendrier): string { return evenement.source === 'SEANCE' ? evenement.couleurSection || '#5CBBAF' : this.agendasGoogle.find(a => a.source === evenement.agendaSource)?.couleur || '#D29438'; }
+  couleurEvenement(evenement: EvenementCalendrier): string { if (evenement.source === 'RESERVATION_SALLE') return evenement.couleurSalle || '#5CBBAF'; return evenement.source === 'SEANCE' ? evenement.couleurSection || '#5CBBAF' : this.agendasGoogle.find(a => a.source === evenement.agendaSource)?.couleur || '#D29438'; }
   nomAgenda(evenement: EvenementCalendrier): string { return this.agendasGoogle.find(a => a.source === evenement.agendaSource)?.nom || evenement.agenda || 'Agenda Google'; }
-  sourceEvenement(evenement: EvenementCalendrier): string { return evenement.source === 'GOOGLE' ? `Google · ${this.nomAgenda(evenement)}` : this.etatLibelle(evenement.etatSeance); }
+  sourceEvenement(evenement: EvenementCalendrier): string {
+    if (evenement.source === 'RESERVATION_SALLE') return 'Salle réservée';
+    return evenement.source === 'GOOGLE' ? `Google · ${this.nomAgenda(evenement)}` : this.etatLibelle(evenement.etatSeance);
+  }
   lienActivite(evenement: EvenementCalendrier): string | null { return evenement.source === 'SEANCE' ? this.lienUrl(evenement.lien) : null; }
   lienAdresseSalle(evenement: EvenementCalendrier): string | null { return evenement.adresseSalle?.trim() ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(evenement.adresseSalle.trim())}` : null; }
 
@@ -340,9 +352,12 @@ export class CalendrierComponent implements OnInit, OnChanges {
     debut.setDate(debut.getDate() - (debut.getDay() + 6) % 7);
     return debut;
   }
-  private construireCalendrier(debut: Date, seances: SeanceCalendrier[], google: EvenementGoogleAgenda[]): void {
+  private construireCalendrier(debut: Date, seances: SeanceCalendrier[], google: EvenementGoogleAgenda[],
+      reservations: ReservationSalleCalendrier[]): void {
     const parJour = new Map<string, EvenementCalendrier[]>();
-    const evenements: EvenementCalendrier[] = [...seances.map(s => evenementSeance(s, this.adherentId != null)), ...google.map(e => evenementGoogle(e, this.agendasGoogle))];
+    const evenements: EvenementCalendrier[] = [...seances.map(s => evenementSeance(s, this.adherentId != null)), ...google.map(e => evenementGoogle(e, this.agendasGoogle)),
+      ...reservations.map(r => ({ ...r, id: `reservation-salle-${r.id}`, source: 'RESERVATION_SALLE' as const, journeeEntiere: false }))
+    ];
     const maintenant = new Date();
     this.evenementsAVenir = evenements
       .filter(e => e.etatSeance !== 'REALISEE' && (e.journeeEntiere
@@ -351,10 +366,19 @@ export class CalendrierComponent implements OnInit, OnChanges {
       .sort((a, b) => a.debut.localeCompare(b.debut) || a.titre.localeCompare(b.titre, 'fr'));
     this.nombreEvenementsAffiches = 12;
     if (this.affichage === 'liste') return;
+    const fin = new Date(debut);
+    fin.setDate(fin.getDate() + 7);
     evenements.forEach(e => {
-      const date = new Date(`${e.debut.substring(0, 10)}T12:00:00`); const dernier = new Date(`${e.fin.substring(0, 10)}T12:00:00`);
-      if (e.journeeEntiere) dernier.setDate(dernier.getDate() - 1);
-      do { const iso = this.dateIso(date); parJour.set(iso, [...(parJour.get(iso) || []), e]); date.setDate(date.getDate() + 1); } while (date <= dernier);
+      const premier = new Date(`${e.debut.substring(0, 10)}T12:00:00`);
+      const dernier = new Date(`${e.fin.substring(0, 10)}T12:00:00`);
+      if (e.journeeEntiere || (e.source === 'RESERVATION_SALLE' && this.heure(e.fin) === '00:00')) {
+        dernier.setDate(dernier.getDate() - 1);
+      }
+      const date = new Date(Math.max(+debut, +premier));
+      for (; date <= dernier && date < fin; date.setDate(date.getDate() + 1)) {
+        const iso = this.dateIso(date);
+        parJour.set(iso, [...(parJour.get(iso) || []), e]);
+      }
     });
     const aujourdHui = this.dateIso(new Date());
     this.calendrier = Array.from({ length: 7 }, (_, index) => {

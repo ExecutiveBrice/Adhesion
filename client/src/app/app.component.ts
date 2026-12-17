@@ -13,6 +13,7 @@ import { LoginPageService } from './_services/login-page.service';
 import { ChatService } from './_services/chat.service';
 import { SectionManagementService } from './_services/section-management.service';
 import { UserService } from './_services/user.service';
+import { peutCreerEvenementMateriel } from './_helpers/materiel.guard';
 import { ShopCartLinkComponent } from './shop/components/shop-cart-link.component';
 import { filter } from 'rxjs';
 import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, NgbDropdownButtonItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
@@ -128,7 +129,7 @@ export class AppComponent {
   showAdmin = false;
   showBureau = false;
   showMembreCA = false;
-  showLogistique = false;
+  showMateriel = false;
   showSecretaire = false;
   showComptable = false;
   showProf=false;
@@ -222,7 +223,7 @@ export class AppComponent {
     this.showAdmin = this.roles.includes('ROLE_ADMIN');
     this.showBureau = this.roles.includes('ROLE_BUREAU');
     this.showMembreCA = this.roles.includes('ROLE_MEMBRECA');
-    this.showLogistique = this.roles.includes('ROLE_LOGISTIQUE');
+    this.showMateriel = peutCreerEvenementMateriel(this.roles);
     this.showSecretaire = this.roles.includes('ROLE_SECRETAIRE');
     this.showComptable = this.roles.includes('ROLE_COMPTABLE');
     this.showProf = this.roles.includes('ROLE_ENCADRANT');

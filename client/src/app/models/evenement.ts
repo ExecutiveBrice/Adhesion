@@ -6,7 +6,7 @@ import { EvenementGoogleAgenda, SeanceCalendrier } from './seance';
 export interface Evenement {
   id: string;
   titre: string;
-  source: 'SEANCE' | 'GOOGLE';
+  source: 'SEANCE' | 'GOOGLE' | 'RESERVATION_SALLE';
   debut: string;
   fin: string;
   journeeEntiere: boolean;

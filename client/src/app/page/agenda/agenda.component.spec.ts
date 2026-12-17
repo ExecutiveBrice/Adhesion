@@ -36,7 +36,7 @@ describe('AgendaComponent', () => {
 
   beforeEach(() => {
     registerLocaleData(localeFr);
-    activites = jasmine.createSpyObj('ActiviteService', ['getCalendrier', 'getCalendrierAdherent', 'getCalendrierGoogle']);
+    activites = jasmine.createSpyObj('ActiviteService', ['getCalendrier', 'getCalendrierAdherent', 'getCalendrierGoogle', 'getReservationsSalle']);
     modales = jasmine.createSpyObj('NgbModal', ['open']);
     modales.open.and.returnValue({ componentInstance: {}, result: Promise.resolve() } as NgbModalRef);
     preferences = jasmine.createSpyObj('AgendaPreferencesService', ['get', 'update']);
@@ -44,6 +44,7 @@ describe('AgendaComponent', () => {
     preferences.update.and.callFake(selection => of(selection));
     activites.getCalendrier.and.returnValue(of([seance(1), seance(2)]));
     activites.getCalendrierAdherent.and.returnValue(of([seance(1)]));
+    activites.getReservationsSalle.and.returnValue(of([]));
     activites.getCalendrierGoogle.and.returnValue(of({ evenements: [{
       id: 'fete', titre: 'Fête', debut: '2026-10-10', fin: '2026-10-12', journeeEntiere: true,
       lieu: null, commentaire: null, agenda: 'ALOD', agendaSource: 'alod'

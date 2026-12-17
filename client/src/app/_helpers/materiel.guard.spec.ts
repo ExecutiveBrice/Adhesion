@@ -17,12 +17,12 @@ describe('Accès à la page matériel', () => {
     storage.getToken.and.returnValue(null);
     expect(TestBed.inject(Router).serializeUrl(verifier() as UrlTree)).toBe('/login');
   });
-  it('autorise le CA, l’administrateur et la Logistique et refuse les autres rôles', () => {
-    for (const role of ['ROLE_MEMBRECA', 'ROLE_ADMIN', 'ROLE_LOGISTIQUE']) {
+  it('autorise les rôles habilités à organiser un événement', () => {
+    for (const role of ['ROLE_MEMBRECA', 'ROLE_ADMIN', 'ROLE_SECRETAIRE', 'ROLE_LOGISTIQUE', 'ROLE_REFERENT']) {
       storage.getUser.and.returnValue({ roles: [role] });
       expect(verifier()).toBeTrue();
     }
-    for (const role of ['ROLE_USER', 'ROLE_BUREAU', 'ROLE_SECRETAIRE']) {
+    for (const role of ['ROLE_USER', 'ROLE_BUREAU']) {
       storage.getUser.and.returnValue({ roles: [role] });
       expect(TestBed.inject(Router).serializeUrl(verifier() as UrlTree)).toBe('/inscription');
     }

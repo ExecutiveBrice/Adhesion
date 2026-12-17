@@ -90,7 +90,8 @@ public class WebSecurityConfig{
                                 .requestMatchers(HttpMethod.POST, "/auth/signin", "/auth/refresh", "/auth/signout", "/auth/signup", "/auth/reinitPassword", "/auth/changePassword").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/auth/confirmEmail/*").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/param/agendas", "/param/salles", "/param/allText", "/param/allBoolean", "/param/isClose").permitAll()
-                                .requestMatchers(HttpMethod.GET, "/activite/calendrier", "/activite/calendrier/google").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/activite/calendrier", "/activite/calendrier/google",
+                                        "/activite/calendrier/reservations-salles").permitAll()
                                 // Les fiches produit sont connectées, mais leurs visuels sont chargés par la balise img sans jeton HTTP.
                                 .requestMatchers(HttpMethod.GET, "/shop/product-images/**").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/shop/payments/helloasso/notifications").permitAll()

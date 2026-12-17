@@ -19,11 +19,11 @@ import {TokenStorageService} from "../../_services/token-storage.service";
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
-import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
 import { NgbAccordionBody, NgbAccordionButton, NgbAccordionCollapse, NgbAccordionDirective, NgbAccordionHeader, NgbAccordionItem } from '@ng-bootstrap/ng-bootstrap/accordion';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap/tooltip';
 import { OrderByPipe } from '../../_helpers/sort.pipe';
 import { UserCheckboxDropdownComponent } from '../../template/user-checkbox-dropdown/user-checkbox-dropdown.component';
+import { AdherentRecherche, AdherentSearchDropdownComponent } from '../../template/adherent-search-dropdown/adherent-search-dropdown.component';
 import { UtilisateurSelectionnable } from '../../models/utilisateurSelectionnable';
 
 type RoleUtilisateur = ERole.ROLE_ADMIN | ERole.ROLE_MEMBRECA | ERole.ROLE_BUREAU |
@@ -35,7 +35,7 @@ type RoleUtilisateur = ERole.ROLE_ADMIN | ERole.ROLE_MEMBRECA | ERole.ROLE_BUREA
     selector: 'app-board-admin',
     templateUrl: './board-admin.component.html',
     styleUrls: ['./board-admin.component.css'],
-    imports: [FaIconComponent, FormsModule, NgClass, NgbAccordionBody, NgbAccordionButton, NgbAccordionCollapse, NgbAccordionDirective, NgbAccordionHeader, NgbAccordionItem, NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, NgbTooltip, OrderByPipe, UserCheckboxDropdownComponent, IconeTacheSelectComponent]
+    imports: [FaIconComponent, FormsModule, NgClass, NgbAccordionBody, NgbAccordionButton, NgbAccordionCollapse, NgbAccordionDirective, NgbAccordionHeader, NgbAccordionItem, NgbTooltip, OrderByPipe, UserCheckboxDropdownComponent, AdherentSearchDropdownComponent, IconeTacheSelectComponent]
 })
 export class BoardAdminComponent implements OnInit {
   private readonly apiViewRefresh = registerApiViewRefresh();
@@ -97,7 +97,7 @@ export class BoardAdminComponent implements OnInit {
   sectionErreur = '';
   sectionEnEdition?: number;
   usersLite: UserLite[] = [];
-  rechercheImpersonnalisation = '';
+  utilisateursImpersonnalisation: AdherentRecherche[] = [];
   utilisateursSelectionnables: UtilisateurSelectionnable[] = [];
   candidatsReferentsParSection: Record<number, UtilisateurSelectionnable[]> = {};
   selectionsRoles: Record<RoleUtilisateur, UtilisateurSelectionnable[]> = {
@@ -183,6 +183,11 @@ export class BoardAdminComponent implements OnInit {
     this.userService.getAllLite().subscribe(
       data => {
         this.usersLite = data;
+        this.utilisateursImpersonnalisation = data.map(user => ({
+          id: user.id,
+          nom: user.adherent || user.username,
+          identifiant: user.username
+        })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
         this.utilisateursSelectionnables = data.map(user => ({
           id: user.id,
           prenom: '',
@@ -231,15 +236,6 @@ export class BoardAdminComponent implements OnInit {
     });
   }
 
-
-  get utilisateursImpersonnalisation(): UserLite[] {
-    const normaliser = (valeur: string) => valeur.normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
-    const recherche = normaliser(this.rechercheImpersonnalisation.trim());
-    return this.usersLite.filter(user => !recherche
-      || normaliser(user.adherent || '').includes(recherche)
-      || normaliser(user.username).includes(recherche));
-  }
 
   impersonate(email: string) {
     this.authService.impersonate(email).subscribe(

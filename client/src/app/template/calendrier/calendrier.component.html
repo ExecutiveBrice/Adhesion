@@ -100,6 +100,9 @@
     @if (erreurCalendrier) {
       <div class="alert alert-warning mb-3" role="alert">{{erreurCalendrier}}</div>
     }
+    @if (erreurReservationsSalle) {
+      <div class="alert alert-warning mb-3" role="alert">{{erreurReservationsSalle}}</div>
+    }
     @if (erreurExportCalendrier) {
       <div class="alert alert-warning mb-3" role="alert">{{erreurExportCalendrier}}</div>
     }
@@ -120,7 +123,10 @@
                   [attr.aria-label]="'Détails de ' + evenement.titre" (click)="$event.stopPropagation(); ouvrirEvenement(evenement)"
                   (keydown.enter)="$event.stopPropagation()" (keydown.space)="$event.stopPropagation()"><span>{{heureEvenement(evenement)}}</span><strong>{{evenement.titre}}</strong>@if (evenement.source === 'SEANCE' && evenement.etatSeance !== 'PROGRAMMEE') {
                 <fa-icon class="icone-etat-calendrier" [ngClass]="classeEtat(evenement.etatSeance)" [icon]="iconeEtat(evenement.etatSeance)" [title]="etatLibelle(evenement.etatSeance)" [attr.aria-label]="etatLibelle(evenement.etatSeance)"></fa-icon>
-              }<app-responsabilites-seance [responsabilites]="evenement.responsabilites"></app-responsabilites-seance></button>
+              }@if (evenement.source === 'RESERVATION_SALLE') {
+                <span class="text-truncate">{{evenement.lieu}}</span>
+              }</div>
+<app-responsabilites-seance [responsabilites]="evenement.responsabilites"></app-responsabilites-seance></button>
             }
           </div>
         </div>
@@ -146,9 +152,8 @@
         <div class="detail-vide">Aucun événement programmé ce jour-là.</div>
       }
       <div class="popup-jour-liste">@for (evenement of jourSelectionne.evenements; track evenement) {
-        <article class="detail-seance" [style.--agenda-color]="couleurEvenement(evenement)">@if (!evenement.journeeEntiere) {
-          <span class="detail-horaire">{{heure(evenement.debut)}} – {{heure(evenement.fin)}}</span>
-          }@if (evenement.journeeEntiere) {
+        <article class="detail-seance" [style.--agenda-color]="couleurEvenement(evenement)">
+          @if (evenement.journeeEntiere) {
           <span class="detail-horaire">Toute la journée</span>
           }<div class="detail-contenu"><button type="button" class="detail-evenement-ouvrir" (click)="ouvrirEvenement(evenement)"><strong>{{evenement.titre}}</strong></button>@if (evenement.lieu) {
           <span class="detail-lieu"><span [class.detail-salle]="evenement.couleurSalle" [style.--couleur-salle]="evenement.couleurSalle">{{evenement.lieu}}</span>@if (lienAdresseSalle(evenement)) {

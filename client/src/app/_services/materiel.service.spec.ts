@@ -20,16 +20,26 @@ describe('MaterielService — période d’emprunt', () => {
     http.verify();
   });
 
-  it('transmet les jours sélectionnés sans conversion de fuseau horaire', () => {
+  it('envoie le même créneau pour la disponibilité et la création avec les quantités', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const http = TestBed.inject(HttpTestingController);
-    TestBed.inject(MaterielService).emprunter(2, 3, 4, '2026-03-29', '2026-03-30').subscribe();
-    const request = http.expectOne(req => req.url.endsWith('/materiel/2/emprunt'));
-    expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual({
-      emprunteurId: 3, quantite: 4, dateDebut: '2026-03-29', dateFinPrevue: '2026-03-30'
-    });
-    request.flush({});
+    const service = TestBed.inject(MaterielService);
+    const debut = '2026-03-29T11:30';
+    const fin = '2026-03-29T12:00';
+    service.getDisponibilites(debut, fin).subscribe();
+    const disponibilites = http.expectOne(req => req.url.endsWith('/materiel/disponibilites'));
+    expect(disponibilites.request.params.get('debut')).toBe(debut);
+    expect(disponibilites.request.params.get('fin')).toBe(fin);
+    disponibilites.flush([]);
+    const evenement = {
+      nom: 'Projection', description: 'Séance publique', organisateurId: 7, debut, fin,
+      materiels: [{ materielId: 2, quantite: 4 }]
+    };
+    service.creerEvenement(evenement).subscribe();
+    const creation = http.expectOne(req => req.url.endsWith('/materiel/evenements'));
+    expect(creation.request.method).toBe('POST');
+    expect(creation.request.body).toEqual(evenement);
+    creation.flush([]);
     http.verify();
   });
 });

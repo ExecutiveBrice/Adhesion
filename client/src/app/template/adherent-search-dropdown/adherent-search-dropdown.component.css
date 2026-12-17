@@ -1,0 +1,24 @@
+.adherent-search-menu {
+  max-height: 20rem;
+  max-width: calc(100vw - 2rem);
+  min-width: min(20rem, calc(100vw - 2rem));
+  overflow-y: auto;
+}
+
+.adherent-search-menu .dropdown-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.adherent-search-menu-local {
+  max-height: min(20rem, 42dvh);
+  max-width: 100%;
+  min-width: min(20rem, 100%);
+}
+
+.adherent-search {
+  background: var(--bs-dropdown-bg);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
