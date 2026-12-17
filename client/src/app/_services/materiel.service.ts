@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { MembreCAMateriel, EmpruntCalendrierMateriel, EmpruntMateriel, Materiel, Zonage } from '../models/materiel';
+import { CreationEvenementMateriel, DisponibiliteMateriel, MembreCAMateriel, EmpruntCalendrierMateriel, EmpruntMateriel, Materiel, OrganisateurEvenement, Zonage } from '../models/materiel';
 
 const API_URL = environment.server + '/materiel';
 
@@ -20,8 +20,14 @@ export class MaterielService {
     return this.http.put<Materiel>(`${API_URL}/${id}`, { nom, zonageId, quantiteTotale, image });
   }
   delete(id: number) { return this.http.delete<void>(`${API_URL}/${id}`); }
-  emprunter(id: number, emprunteurId?: number, quantite = 1, dateDebut?: string, dateFinPrevue?: string) {
-    return this.http.post<Materiel>(`${API_URL}/${id}/emprunt`, { emprunteurId, quantite, dateDebut, dateFinPrevue });
+  getDisponibilites(debut: string, fin: string) {
+    return this.http.get<DisponibiliteMateriel[]>(`${API_URL}/disponibilites`, { params: { debut, fin } });
+  }
+  creerEvenement(evenement: CreationEvenementMateriel) {
+    return this.http.post<Materiel[]>(`${API_URL}/evenements`, evenement);
+  }
+  getOrganisateursEvenement() {
+    return this.http.get<OrganisateurEvenement[]>(`${API_URL}/evenements/organisateurs`);
   }
   restituer(id: number, empruntId?: number, quantite?: number) { return this.http.post<Materiel>(`${API_URL}/${id}/retour`, { empruntId, quantite }); }
   commencerReservation(id: number, reservationId: number) {

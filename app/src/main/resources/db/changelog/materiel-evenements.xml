@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="materiel-evenements" author="adhesion">
+    <preConditions onFail="MARK_RAN">
+      <not><tableExists tableName="evenement_materiel"/></not>
+    </preConditions>
+    <createTable tableName="evenement_materiel">
+      <column name="id" type="bigint" autoIncrement="true">
+        <constraints primaryKey="true" nullable="false"/>
+      </column>
+      <column name="nom" type="varchar(150)"><constraints nullable="false"/></column>
+      <column name="description" type="varchar(2000)"><constraints nullable="false"/></column>
+      <column name="organisateur" type="varchar(150)"><constraints nullable="false"/></column>
+      <column name="debut" type="timestamp(6)"><constraints nullable="false"/></column>
+      <column name="fin" type="timestamp(6)"><constraints nullable="false"/></column>
+    </createTable>
+  </changeSet>
+  <changeSet id="materiel-emprunts-evenement" author="adhesion">
+    <!-- Sur une base neuve, Hibernate crée la table des emprunts avec cette colonne. -->
+    <preConditions onFail="MARK_RAN">
+      <tableExists tableName="emprunt_materiel"/>
+      <not><columnExists tableName="emprunt_materiel" columnName="evenement_id"/></not>
+    </preConditions>
+    <addColumn tableName="emprunt_materiel">
+      <column name="evenement_id" type="bigint">
+        <constraints foreignKeyName="fk_emprunt_materiel_evenement"
+                     references="evenement_materiel(id)"/>
+      </column>
+    </addColumn>
+  </changeSet>
+  <changeSet id="materiel-evenements-salle" author="adhesion">
+    <!-- Sur une base neuve, Hibernate crée la salle et sa clé étrangère. -->
+    <preConditions onFail="MARK_RAN">
+      <tableExists tableName="salle"/>
+      <not><columnExists tableName="evenement_materiel" columnName="salle_id"/></not>
+    </preConditions>
+    <addColumn tableName="evenement_materiel">
+      <column name="salle_id" type="bigint">
+        <constraints foreignKeyName="fk_evenement_materiel_salle" references="salle(id)"/>
+      </column>
+    </addColumn>
+  </changeSet>
+  <changeSet id="materiel-evenements-organisateur" author="adhesion">
+    <addColumn tableName="evenement_materiel">
+      <column name="organisateur_id" type="bigint"/>
+    </addColumn>
+    <modifyDataType tableName="evenement_materiel" columnName="organisateur" newDataType="varchar(511)"/>
+  </changeSet>
+</databaseChangeLog>

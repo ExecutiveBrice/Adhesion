@@ -7,10 +7,8 @@ spring:
   datasource:
     driver-class-name: org.postgresql.Driver
 
-  # Seul le schéma boutique est géré par Liquibase sur cette branche.
-  # Les tables historiques conservent leur gestion Hibernate existante.
   liquibase:
-    change-log: classpath:db/changelog/db.changelog-shop.xml
+    change-log: classpath:db/changelog/db.changelog-master.xml
 
   jpa:
     show_sql: false

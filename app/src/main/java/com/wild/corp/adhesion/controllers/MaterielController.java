@@ -10,12 +10,15 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.springframework.format.annotation.DateTimeFormat;
 
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/materiel")
 public class MaterielController {
+    private static final String PEUT_CREER_EVENEMENT = "isAuthenticated() and @materielServices.estOrganisateurAutorise(authentication.name)";
+    private static final String PEUT_CONSULTER_MATERIEL = "hasAnyRole('ADMIN', 'MEMBRECA', 'LOGISTIQUE') or (" + PEUT_CREER_EVENEMENT + ")";
     private final MaterielServices service;
 
     public MaterielController(MaterielServices service) { this.service = service; }
@@ -26,11 +29,11 @@ public class MaterielController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA', 'LOGISTIQUE')")
+    @PreAuthorize(PEUT_CONSULTER_MATERIEL)
     public List<MaterielResponse> getAll() { return service.getAll(); }
 
     @GetMapping("/calendrier")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA', 'LOGISTIQUE')")
+    @PreAuthorize(PEUT_CONSULTER_MATERIEL)
     public List<EmpruntCalendrierMaterielResponse> getCalendrier(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate debut,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fin) {
@@ -53,13 +56,26 @@ public class MaterielController {
     @PreAuthorize("hasRole('LOGISTIQUE')")
     public void delete(@PathVariable Long id) { service.delete(id); }
 
-    @PostMapping("/{id}/emprunt")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA')")
-    public MaterielResponse emprunter(@PathVariable Long id, Authentication authentication,
-            @RequestBody(required = false) EmpruntMaterielRequest request) {
-        return service.emprunter(id, authentication.getName(), request == null ? null : request.emprunteurId(),
-                administrateur(authentication), request == null || request.quantite() == null ? 1 : request.quantite(),
-                request == null ? null : request.dateDebut(), request == null ? null : request.dateFinPrevue());
+    @GetMapping("/disponibilites")
+    @PreAuthorize(PEUT_CREER_EVENEMENT)
+    public List<DisponibiliteMaterielResponse> getDisponibilites(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime debut,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin) {
+        return service.getDisponibilites(debut, fin);
+    }
+
+    @GetMapping("/evenements/organisateurs")
+    @PreAuthorize(PEUT_CREER_EVENEMENT)
+    public List<OrganisateurEvenementResponse> getOrganisateursEvenement() {
+        return service.getOrganisateursEvenement();
+    }
+
+    @PostMapping("/evenements")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize(PEUT_CREER_EVENEMENT)
+    public List<MaterielResponse> creerEvenement(@RequestBody EvenementMaterielRequest request,
+            Authentication authentication) {
+        return service.creerEvenement(request, authentication.getName());
     }
 
     @PostMapping("/{id}/retour")
@@ -104,7 +120,7 @@ public class MaterielController {
     }
 
     @GetMapping("/zonages")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MEMBRECA', 'LOGISTIQUE')")
+    @PreAuthorize(PEUT_CONSULTER_MATERIEL)
     public List<ZonageConfiguration> getZonages() { return service.getZonages(); }
 
     @PostMapping("/zonages")

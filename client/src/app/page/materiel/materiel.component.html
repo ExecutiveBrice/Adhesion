@@ -18,8 +18,18 @@
   @if (chargement) {
     <p role="status">Chargement du matériel…</p>
   } @else if (!erreur || materiels.length > 0) {
+    @if (peutCreerEvenement) {
+      <button type="button" class="btn btn-primary mb-3" (click)="creerEvenement()" [disabled]="actionEnCours !== null">
+        Créer un événement
+      </button>
+    }
+    @if (conflitsMateriel) {
+      <p class="alert alert-warning" role="status">
+        Certaines réservations dépassent le stock disponible. Consultez le calendrier{{peutConsulterHistorique ? ' ou le journal du matériel' : ''}} pour retrouver les organisateurs concernés.
+      </p>
+    }
     <details class="calendrier-panneau mb-4">
-      <summary>Calendrier de réservation</summary>
+      <summary>Calendrier des événements</summary>
       <app-calendrier-materiel [materiels]="materiels" [operationEnCours]="actionEnCours !== null"
         (afficherMateriel)="visualiserEmprunt($event)" (annulerReservation)="annulerReservationCalendrier($event)"
         (restituerEmprunt)="restituerEmpruntCalendrier($event)"></app-calendrier-materiel>
@@ -35,6 +45,9 @@
           <li class="materiel-card">
             <h2 class="h5 mb-3">{{materiel.nom}}</h2>
             <div class="materiel-etat">
+              @if (enConflit(materiel)) {
+                <span class="badge text-bg-warning"><fa-icon [icon]="faTriangleExclamation" class="me-1" aria-hidden="true"></fa-icon>Conflit de réservation</span>
+              }
               @let quantiteEnCours = statutEmprunt.quantite(materiel, 'En cours');
               @let quantiteAVenir = statutEmprunt.quantite(materiel, 'À venir');
               @if (quantiteEnCours > 0) { <span class="badge text-bg-warning">{{quantiteEnCours}} emprunté(s)</span> }
@@ -60,13 +73,12 @@
               }
             </div>
             <div class="materiel-actions">
-              @if (peutGererEmpruntsEtHorsService) {
-                <button type="button" class="materiel-primary-action btn btn-primary" [disabled]="actionEnCours !== null" (click)="emprunter(materiel)" [attr.aria-label]="'Emprunter ' + materiel.nom">{{actionEnCours === materiel.id ? 'Enregistrement…' : 'Emprunter'}}</button>
-              }
               @if (peutRestituer(materiel)) {
                 <button type="button" class="materiel-primary-action btn btn-outline-primary" [disabled]="actionEnCours !== null" (click)="restituer(materiel)" [attr.aria-label]="'Restituer ' + materiel.nom">{{actionEnCours === materiel.id ? 'Enregistrement…' : 'Restituer'}}</button>
               }
-              <button type="button" class="btn btn-outline-secondary" (click)="historique(materiel)" [disabled]="actionEnCours !== null" [attr.aria-label]="'Journal d’emprunt de ' + materiel.nom">Journal d’emprunt</button>
+              @if (peutConsulterHistorique) {
+                <button type="button" class="btn btn-outline-secondary" (click)="historique(materiel)" [disabled]="actionEnCours !== null" [attr.aria-label]="'Journal d’emprunt de ' + materiel.nom">Journal d’emprunt</button>
+              }
               @if (gestionMateriel) {
                 <button type="button" class="btn btn-outline-primary" (click)="modifier(materiel)" [disabled]="actionEnCours !== null" [attr.aria-label]="'Modifier ' + materiel.nom">Modifier</button>
               }

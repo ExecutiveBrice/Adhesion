@@ -1,27 +1,37 @@
-import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, TemplateRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription } from 'rxjs';
 import { MaterielService } from '../../_services/materiel.service';
 import { StatutEmpruntService } from '../../_services/statut-emprunt.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
-import { EmpruntCalendrierMateriel, EmpruntMateriel, Materiel } from '../../models/materiel';
+import { EmpruntCalendrierMateriel, EmpruntMateriel, EvenementMateriel, Materiel } from '../../models/materiel';
 
-interface JourEmprunts {
+interface EntreeEvenement {
+  evenement: EvenementMateriel;
+  emprunts: EmpruntCalendrierMateriel[];
+}
+
+interface JourCalendrier {
   iso: string;
   numero: number;
   libelle: string;
-  emprunts: EmpruntCalendrierMateriel[];
+  evenements: EntreeEvenement[];
 }
 
 @Component({
   selector: 'app-calendrier-materiel',
-  imports: [DatePipe],
+  imports: [DatePipe, FaIconComponent],
   templateUrl: './calendrier-materiel.component.html',
   styleUrls: ['./calendrier-materiel.component.css']
 })
 export class CalendrierMaterielComponent {
+  readonly faTriangleExclamation = faTriangleExclamation;
   private readonly service = inject(MaterielService);
+  private readonly modal = inject(NgbModal);
   private readonly destroyRef = inject(DestroyRef);
   readonly utilisateur = inject(TokenStorageService).getUser();
   readonly statutEmprunt = inject(StatutEmpruntService);
@@ -31,11 +41,10 @@ export class CalendrierMaterielComponent {
   readonly afficherMateriel = output<EmpruntCalendrierMateriel>();
   readonly annulerReservation = output<EmpruntCalendrierMateriel>();
   readonly restituerEmprunt = output<EmpruntCalendrierMateriel>();
-  readonly emprunts = signal<EmpruntCalendrierMateriel[]>([]);
+  private readonly evenements = signal<EntreeEvenement[]>([]);
+  readonly evenementSelectionne = signal<EntreeEvenement | null>(null);
   readonly chargement = signal(true);
   readonly erreur = signal('');
-  readonly selection = signal(this.statutEmprunt.dateCourante);
-  readonly empruntSelectionneId = signal<number | null>(null);
   readonly joursSemaine = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
   private readonly decalageMois = signal(0);
   private readonly premierMois = computed(() => {
@@ -45,19 +54,19 @@ export class CalendrierMaterielComponent {
   private requete?: Subscription;
 
   readonly mois = computed(() => {
-    const aujourdHui = this.statutEmprunt.dateCourante;
     const debut = this.premierMois();
-    const entrees = this.emprunts();
+    const entrees = this.evenements();
     return [0, 1].map(decalage => {
       const premier = new Date(debut.getFullYear(), debut.getMonth() + decalage, 1);
       const nombreJours = new Date(premier.getFullYear(), premier.getMonth() + 1, 0).getDate();
-      const jours: (JourEmprunts | null)[] = Array.from({ length: (premier.getDay() + 6) % 7 }, () => null);
+      const jours: (JourCalendrier | null)[] = Array.from({ length: (premier.getDay() + 6) % 7 }, () => null);
       for (let numero = 1; numero <= nombreJours; numero++) {
         const date = new Date(premier.getFullYear(), premier.getMonth(), numero);
         const iso = this.iso(date);
         jours.push({ iso, numero,
           libelle: new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date),
-          emprunts: entrees.filter(entree => this.presentLeJour(entree, iso, aujourdHui))
+          evenements: entrees.filter(({ evenement }) =>
+            evenement.debut.slice(0, 10) <= iso && new Date(`${evenement.fin}Z`) > new Date(iso))
         });
       }
       while (jours.length % 7) jours.push(null);
@@ -65,31 +74,23 @@ export class CalendrierMaterielComponent {
     });
   });
 
-  readonly jourSelectionne = computed(() => this.mois().flatMap(mois => mois.jours)
-    .find(jour => jour?.iso === this.selection()) ?? null);
-
   constructor() {
     effect(() => {
       this.materiels();
-      const aujourdHui = this.statutEmprunt.dateCourante;
-      const premier = this.iso(this.premierMois());
-      untracked(() => {
-        if (!this.jourSelectionne()) this.selectionnerJour(aujourdHui.startsWith(premier.slice(0, 7)) ? aujourdHui : premier);
-        this.charger();
-      });
+      this.premierMois();
+      untracked(() => this.charger());
     });
   }
 
   changerMois(decalage: number): void {
     this.decalageMois.update(valeur => valeur + decalage);
-    const premier = this.iso(this.premierMois());
-    const aujourdHui = this.statutEmprunt.dateCourante;
-    this.selectionnerJour(aujourdHui.startsWith(premier.slice(0, 7)) ? aujourdHui : premier);
   }
 
-  selectionnerJour(iso: string): void {
-    this.selection.set(iso);
-    this.empruntSelectionneId.set(null);
+  ouvrirEvenement(entree: EntreeEvenement, contenu: TemplateRef<unknown>): void {
+    this.evenementSelectionne.set(entree);
+    this.modal.open(contenu, {
+      centered: true, scrollable: true, size: 'lg', ariaLabelledBy: 'detail-evenement-materiel-title'
+    });
   }
 
   charger(): void {
@@ -102,23 +103,33 @@ export class CalendrierMaterielComponent {
       this.iso(new Date(date.getFullYear(), date.getMonth() + 2, 0))
     ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: emprunts => {
-        if (!emprunts.some(entree => entree.emprunt.id === this.empruntSelectionneId())) {
-          this.empruntSelectionneId.set(null);
+        const groupes = new Map<number, EntreeEvenement>();
+        for (const entree of emprunts) {
+          const { evenement, horsService, dateAnnulation } = entree.emprunt;
+          if (!evenement || horsService != null || dateAnnulation) continue;
+
+          let groupe = groupes.get(evenement.id);
+          if (!groupe) {
+            groupe = { evenement, emprunts: [] };
+            groupes.set(evenement.id, groupe);
+          }
+          groupe.emprunts.push(entree);
         }
-        this.emprunts.set([...emprunts].sort((a, b) => a.materielNom.localeCompare(b.materielNom, 'fr')
-          || (a.emprunt.emprunteurNom ?? '').localeCompare(b.emprunt.emprunteurNom ?? '', 'fr') || a.emprunt.id - b.emprunt.id));
+        const evenements = Array.from(groupes.values()).sort((a, b) =>
+          a.evenement.debut.localeCompare(b.evenement.debut)
+          || a.evenement.nom.localeCompare(b.evenement.nom, 'fr'));
+        for (const evenement of evenements) {
+          evenement.emprunts.sort((a, b) => a.materielNom.localeCompare(b.materielNom, 'fr'));
+        }
+        this.evenements.set(evenements);
         this.chargement.set(false);
       },
       error: () => {
-        this.emprunts.set([]);
-        this.erreur.set('Le calendrier des emprunts n’a pas pu être chargé.');
+        this.evenements.set([]);
+        this.erreur.set('Le calendrier des événements n’a pas pu être chargé.');
         this.chargement.set(false);
       }
     });
-  }
-
-  libelleJour(jour: JourEmprunts): string {
-    return `${jour.libelle} : ${jour.emprunts.length} emprunt(s)`;
   }
 
   statutCalendrier(emprunt: EmpruntMateriel): 'Terminé' | 'En dépassement' | 'Programmé' | 'En cours' {
@@ -127,17 +138,6 @@ export class CalendrierMaterielComponent {
     if (statut === 'À venir') return 'Programmé';
     return emprunt.dateFinPrevue && emprunt.dateFinPrevue < this.statutEmprunt.dateCourante
       ? 'En dépassement' : 'En cours';
-  }
-
-  private presentLeJour(entree: EmpruntCalendrierMateriel, jour: string, aujourdHui: string): boolean {
-    const emprunt = entree.emprunt;
-    if (emprunt.horsService != null || emprunt.dateAnnulation) return false;
-    const debut = emprunt.dateDebut || this.iso(new Date(emprunt.dateEmprunt));
-    // Un emprunt non restitué reste visible jusqu’à aujourd’hui si sa fin prévue est dépassée.
-    const fin = emprunt.dateRetour ? this.iso(new Date(emprunt.dateRetour))
-      : emprunt.dateFinPrevue ? (emprunt.reservation ? emprunt.dateFinPrevue : [emprunt.dateFinPrevue, aujourdHui].sort().at(-1)!)
-      : '9999-12-31';
-    return debut <= jour && jour <= fin;
   }
 
   private date(iso: string): Date { return new Date(`${iso}T12:00:00`); }

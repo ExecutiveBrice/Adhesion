@@ -1,0 +1,19 @@
+<div ngbDropdown #dropdown="ngbDropdown" class="d-grid" [container]="menuContainer()" [autoClose]="'outside'"
+  (openChange)="recherche.set('')">
+  <button #toggle type="button" class="btn btn-outline-primary" [id]="dropdownId()" ngbDropdownToggle
+    [disabled]="disabled()">{{libelle()}}</button>
+  <div ngbDropdownMenu [attr.aria-labelledby]="dropdownId()" class="adherent-search-menu"
+    [class.adherent-search-menu-local]="!menuContainer()">
+    <div class="p-2 adherent-search">
+      <input type="search" class="form-control form-control-sm" [placeholder]="placeholderRecherche()"
+        aria-label="Rechercher un adhérent" [ngModel]="recherche()" (ngModelChange)="recherche.set($event)">
+    </div>
+    @for (adherent of resultats(); track adherent.id) {
+      <button type="button" ngbDropdownItem (click)="dropdown.close(); toggle.focus(); selection.emit(adherent)">
+        {{adherent.nom}}
+      </button>
+    } @empty {
+      <span class="dropdown-item-text text-muted" role="status">Aucun adhérent trouvé</span>
+    }
+  </div>
+</div>

@@ -40,12 +40,13 @@ describe('Administration', () => {
     spyOn(component, 'getAllNumber');
     spyOn(component, 'getAgendasGoogle');
     spyOn(component, 'getSalles');
-    spyOn(component, 'fillLists');
     spyOn(component, 'actualiserSynchronisationNewsletter');
-    component.usersLite = [
+    const userService = TestBed.inject(UserService);
+    userService.getAllLite = () => of([
       { id: 1, adherent: 'Élodie Martin', username: 'elodie@example.fr', roles: [] },
       { id: 2, adherent: 'Paul Dupont', username: 'paul@example.fr', roles: [] }
-    ];
+    ]);
+    const impersonate = spyOn(component, 'impersonate');
     fixture.detectChanges();
     fixture.nativeElement.querySelector('[ngbAccordionItem="utilisateurs"] [ngbAccordionButton]').click();
     fixture.detectChanges();
@@ -72,9 +73,10 @@ describe('Administration', () => {
     expect(menu.textContent).toContain('Aucun adhérent trouvé');
     rechercher('');
     expect(menu.querySelectorAll('button').length).toBe(2);
-    toggle.click();
+    menu.querySelector('button')!.click();
     fixture.detectChanges();
     tick();
+    expect(impersonate).toHaveBeenCalledWith('elodie@example.fr');
   }));
 
   it('enregistre la nouvelle session avant de recharger la page inscription', () => {

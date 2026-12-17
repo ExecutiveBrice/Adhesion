@@ -30,9 +30,22 @@
               {{statut === 'À venir' && emprunt.reservation ? 'Réservé' : statut}}
             </span>
           </div>
+          @if (emprunt.conflit) {
+            <p class="mt-2 mb-0"><span class="badge text-bg-warning"><fa-icon [icon]="faTriangleExclamation" class="me-1" aria-hidden="true"></fa-icon>Conflit de réservation</span></p>
+          }
           <p class="mt-2 mb-0">Quantité : {{emprunt.quantite ?? 1}}</p><dl class="row mt-3 mb-0">
-            <dt class="col-5">Début emprunt</dt><dd class="col-7">{{(emprunt.dateDebut || emprunt.dateEmprunt) | date:'dd/MM/yyyy'}}</dd>
-            @if (emprunt.dateFinPrevue) { <dt class="col-5">Fin prévue</dt><dd class="col-7">{{emprunt.dateFinPrevue | date:'dd/MM/yyyy'}}</dd> }
+            @if (emprunt.evenement; as evenement) {
+              <dt class="col-5">Événement</dt><dd class="col-7">{{evenement.nom}}</dd>
+              <dt class="col-5">Organisateur</dt><dd class="col-7">{{evenement.organisateur}}</dd>
+              @if (evenement.description) {
+                <dt class="col-5">Description</dt><dd class="col-7" style="white-space: pre-wrap">{{evenement.description}}</dd>
+              }
+              <dt class="col-5">Début</dt><dd class="col-7">{{evenement.debut | date:'dd/MM/yyyy HH:mm'}}</dd>
+              <dt class="col-5">Fin prévue</dt><dd class="col-7">{{evenement.fin | date:'dd/MM/yyyy HH:mm'}}</dd>
+            } @else {
+              <dt class="col-5">Début emprunt</dt><dd class="col-7">{{(emprunt.dateDebut || emprunt.dateEmprunt) | date:'dd/MM/yyyy'}}</dd>
+              @if (emprunt.dateFinPrevue) { <dt class="col-5">Fin prévue</dt><dd class="col-7">{{emprunt.dateFinPrevue | date:'dd/MM/yyyy'}}</dd> }
+            }
             <dt class="col-5">Enregistré par</dt><dd class="col-7">{{emprunt.enregistreParNom || 'Non renseigné'}}</dd>
             @if (emprunt.dateAnnulation) {
               <dt class="col-5">Annulation</dt><dd class="col-7">{{emprunt.dateAnnulation | date:'dd/MM/yyyy HH:mm'}}</dd>

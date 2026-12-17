@@ -2,7 +2,7 @@ http://localhost:8000/swagger-ui/index.html
 
 ## Docker et migrations Liquibase
 
-Compose active Liquibase au démarrage de `app_adhesion`, après que PostgreSQL est prêt. Le changelog `db/changelog/db.changelog-shop.xml` et ses fichiers inclus sont embarqués dans le JAR depuis `app/src/main/resources/db/changelog` ; aucun volume supplémentaire n'est nécessaire.
+Compose active Liquibase au démarrage de `app_adhesion`, après que PostgreSQL est prêt. Le changelog `db/changelog/db.changelog-master.xml` et ses fichiers inclus sont embarqués dans le JAR depuis `app/src/main/resources/db/changelog`. Aucun volume supplémentaire n’est nécessaire.
 
 Après une modification des migrations, reconstruire le JAR puis l'image Docker depuis la racine du dépôt :
 

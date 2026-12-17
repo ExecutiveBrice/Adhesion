@@ -37,7 +37,8 @@ class MaterielServicesTest {
             return entree;
         });
         when(emprunts.findAllByMaterielIdOrderByDateEmpruntDescIdDesc(any())).thenAnswer(invocation -> journal);
-        service = new MaterielServices(materiels, zonages, users, emprunts);
+        service = new MaterielServices(materiels, zonages, users, emprunts,
+                mock(EvenementMaterielRepository.class), mock(SalleRepository.class), mock(AdherentRepository.class));
         Zonage zone = Zonage.builder().id(1L).nom("Étagère A").couleur("#0F9D58").build();
         materiel = Materiel.builder().id(2L).nom("Vidéoprojecteur").zonage(zone).build();
         user = new User("camille@example.org", "password");

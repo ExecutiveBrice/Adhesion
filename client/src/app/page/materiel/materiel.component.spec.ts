@@ -10,7 +10,7 @@ import { ToastService } from '../../_services/toast.service';
 import { EmpruntMateriel, Materiel, Zonage } from '../../models/materiel';
 import { ApiRenderService } from '../../_services/api-render.service';
 import { StatutEmpruntService } from '../../_services/statut-emprunt.service';
-import { EmpruntMaterielModalComponent } from '../../template/emprunt-materiel-modal/emprunt-materiel-modal.component';
+import { EvenementMaterielModalComponent } from '../../template/evenement-materiel-modal/evenement-materiel-modal.component';
 import { ModifierMaterielModalComponent } from '../../template/modifier-materiel-modal/modifier-materiel-modal.component';
 import { MaterielModalComponent } from '../../template/materiel-modal/materiel-modal.component';
 import { HorsServiceMaterielModalComponent } from '../../template/hors-service-materiel-modal/hors-service-materiel-modal.component';
@@ -27,7 +27,7 @@ describe('Matériel et emprunts', () => {
 
   beforeEach(() => {
     service = jasmine.createSpyObj('MaterielService', ['getAll', 'getCalendrier', 'getZonages', 'getHistorique',
-      'emprunter', 'annulerReservation', 'restituer', 'updateHorsService']);
+      'creerEvenement', 'annulerReservation', 'restituer', 'updateHorsService']);
     service.getAll.and.returnValue(of([disponible]));
     service.getCalendrier.and.returnValue(of([]));
     service.getZonages.and.returnValue(of([zone]));
@@ -54,17 +54,22 @@ describe('Matériel et emprunts', () => {
   }
 
   function entreeCalendrier(emprunt: EmpruntMateriel) {
-    return { materielId: disponible.id, materielNom: disponible.nom, zonage: zone, emprunt };
+    const jour = TestBed.inject(StatutEmpruntService).dateCourante;
+    const evenement = {
+      id: 1, nom: 'Fête du quartier', description: '', organisateur: 'Camille Martin',
+      debut: `${jour}T09:00:00`, fin: `${jour}T17:00:00`
+    };
+    return { materielId: disponible.id, materielNom: disponible.nom, zonage: zone, emprunt: { ...emprunt, evenement } };
   }
 
   function bouton(zone: ParentNode, libelle: string) {
     return Array.from(zone.querySelectorAll('button')).find(element => element.textContent?.trim() === libelle);
   }
 
-  function choisirEmprunt(id: number) {
-    fixture.nativeElement.querySelector(`[aria-controls="actions-emprunt-${id}"]`).click();
-    fixture.detectChanges();
-    return fixture.nativeElement.querySelector(`#actions-emprunt-${id}`) as HTMLElement;
+  async function choisirEmprunt(id: number) {
+    fixture.nativeElement.querySelector('.jour-evenement').click();
+    await fixture.whenStable();
+    return document.querySelector<HTMLElement>(`[data-emprunt-id="${id}"]`)!;
   }
 
   it('replie le calendrier par défaut et affiche sa navigation à l’ouverture sur mobile et ordinateur', () => {
@@ -136,11 +141,11 @@ describe('Matériel et emprunts', () => {
   });
 
   it('permet de retrouver dans la liste le matériel d’un emprunt rapporté, même masqué par les filtres', async () => {
+    avecModales();
     service.getAll.and.returnValue(of([disponible, { ...disponible, id: 5, nom: 'Enceinte' }]));
-    service.getCalendrier.and.returnValue(of([{
-      materielId: disponible.id, materielNom: disponible.nom, zonage: zone,
-      emprunt: { ...emprunte.emprunts![0], dateDebut: '2000-01-01', dateRetour: new Date().toISOString() }
-    }]));
+    service.getCalendrier.and.returnValue(of([entreeCalendrier({
+      ...emprunte.emprunts![0], dateDebut: '2000-01-01', dateRetour: new Date().toISOString()
+    })]));
     const component = afficher();
     await fixture.whenStable();
     component.recherche = 'introuvable';
@@ -153,7 +158,7 @@ describe('Matériel et emprunts', () => {
     const defiler = spyOn(recherche, 'scrollIntoView');
 
     fixture.nativeElement.querySelector('.calendrier-panneau summary').click();
-    const actions = choisirEmprunt(10);
+    const actions = await choisirEmprunt(10);
     expect(bouton(actions, 'Annuler la réservation')).toBeUndefined();
     expect(bouton(actions, 'Restituer')).toBeUndefined();
     bouton(actions, 'Afficher dans la liste du matériel')!.click();
@@ -179,7 +184,7 @@ describe('Matériel et emprunts', () => {
     afficher();
     fixture.nativeElement.querySelector('.calendrier-panneau summary').click();
 
-    const actions = choisirEmprunt(reservation.id);
+    const actions = await choisirEmprunt(reservation.id);
     expect(bouton(actions, 'Restituer')).toBeUndefined();
     bouton(actions, 'Annuler la réservation')!.click();
     await fixture.whenStable();
@@ -192,7 +197,7 @@ describe('Matériel et emprunts', () => {
 
     expect(service.annulerReservation).toHaveBeenCalledOnceWith(disponible.id, reservation.id);
     expect(service.getCalendrier).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('.emprunt-detail')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.jour-evenement')).toBeNull();
     expect(fixture.nativeElement.querySelector('.materiel-card').textContent).not.toContain('1 à venir');
     expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Réservation annulée.' }));
   });
@@ -207,7 +212,7 @@ describe('Matériel et emprunts', () => {
     afficher();
     fixture.nativeElement.querySelector('.calendrier-panneau summary').click();
 
-    const actions = choisirEmprunt(retard.id);
+    const actions = await choisirEmprunt(retard.id);
     expect(bouton(actions, 'Annuler la réservation')).toBeUndefined();
     bouton(actions, 'Restituer')!.click();
     await fixture.whenStable();
@@ -221,40 +226,45 @@ describe('Matériel et emprunts', () => {
 
     expect(service.restituer).toHaveBeenCalledOnceWith(disponible.id, retard.id, 2);
     expect(service.getCalendrier).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('.emprunt-detail .badge').textContent).toBe('Terminé');
-    const actionsActualisees = fixture.nativeElement.querySelector(`#actions-emprunt-${retard.id}`);
+    const actionsActualisees = await choisirEmprunt(retard.id);
+    expect(actionsActualisees.querySelector('.badge')!.textContent).toBe('Terminé');
     expect(bouton(actionsActualisees, 'Restituer')).toBeUndefined();
+    TestBed.inject(NgbModal).dismissAll();
     expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Retour enregistré.' }));
   });
 
-  it('réserve les actions du calendrier à l’emprunteur autorisé ou à un administrateur', () => {
+  it('réserve les actions du calendrier à l’emprunteur autorisé ou à un administrateur', async () => {
+    avecModales();
     const emprunt = { ...emprunte.emprunts![0], emprunteurId: 7, dateDebut: '2000-01-01' };
     const reservation = { ...emprunt, id: 20, reservation: true };
     service.getCalendrier.and.returnValue(of([entreeCalendrier(emprunt), entreeCalendrier(reservation)]));
     afficher();
-    expect(bouton(choisirEmprunt(emprunt.id), 'Restituer')).toBeUndefined();
-    expect(bouton(choisirEmprunt(reservation.id), 'Annuler la réservation')).toBeUndefined();
+    expect(bouton(await choisirEmprunt(emprunt.id), 'Restituer')).toBeUndefined();
+    expect(bouton(document.querySelector('[data-emprunt-id="20"]')!, 'Annuler la réservation')).toBeUndefined();
+    TestBed.inject(NgbModal).dismissAll();
+    await fixture.whenStable();
     fixture.destroy();
 
     storage.getUser.and.returnValue({ id: 9, roles: ['ROLE_ADMIN'] });
     afficher();
-    expect(bouton(choisirEmprunt(emprunt.id), 'Restituer')).toBeDefined();
-    expect(bouton(choisirEmprunt(reservation.id), 'Annuler la réservation')).toBeDefined();
+    expect(bouton(await choisirEmprunt(emprunt.id), 'Restituer')).toBeDefined();
+    expect(bouton(document.querySelector('[data-emprunt-id="20"]')!, 'Annuler la réservation')).toBeDefined();
+    TestBed.inject(NgbModal).dismissAll();
   });
 
-  it('ouvre les formulaires de quantité pour emprunter et restituer', async () => {
+  it('ouvre la création d’événement puis permet de restituer un emprunt', async () => {
     const open = TestBed.inject(NgbModal).open as jasmine.Spy;
-    open.and.returnValue({ componentInstance: {}, result: Promise.resolve({ materiel: emprunte, reservation: false }) });
+    open.and.returnValue({ componentInstance: {}, result: Promise.resolve([emprunte]) });
     const component = afficher();
-    fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').click();
-    expect(open).toHaveBeenCalledWith(EmpruntMaterielModalComponent,
+    bouton(fixture.nativeElement, 'Créer un événement')!.click();
+    expect(open).toHaveBeenCalledWith(EvenementMaterielModalComponent,
       jasmine.objectContaining({ size: 'lg', scrollable: true }));
     await fixture.whenStable(); fixture.detectChanges();
-    expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Emprunt enregistré.', type: 'success' }));
+    expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Événement créé et matériel réservé.', type: 'success' }));
     expect(fixture.nativeElement.querySelector('.materiel-card').textContent).not.toContain('Camille Martin');
     expect(fixture.nativeElement.querySelector('.materiel-card').textContent).not.toContain('10/10/2026');
     expect(fixture.nativeElement.querySelector('.materiel-photo')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').disabled).toBeFalse();
+    expect(bouton(fixture.nativeElement, 'Créer un événement')!.disabled).toBeFalse();
     open.and.returnValue({ componentInstance: {}, result: Promise.resolve(disponible) });
     fixture.nativeElement.querySelector('[aria-label="Restituer Vidéoprojecteur"]').click();
     expect(open).toHaveBeenCalledWith(RetourMaterielModalComponent, jasmine.any(Object));
@@ -265,14 +275,14 @@ describe('Matériel et emprunts', () => {
 
   it('confirme une réservation dans un toast', async () => {
     const open = TestBed.inject(NgbModal).open as jasmine.Spy;
-    open.and.returnValue({ componentInstance: {}, result: Promise.resolve({ materiel: disponible, reservation: true }) });
+    open.and.returnValue({ componentInstance: {}, result: Promise.resolve([disponible]) });
     afficher();
-    fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').click();
+    bouton(fixture.nativeElement, 'Créer un événement')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Réservation enregistrée.', type: 'success' }));
-    expect(fixture.nativeElement.textContent).not.toContain('Réservation enregistrée.');
+    expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Événement créé et matériel réservé.', type: 'success' }));
+    expect(fixture.nativeElement.textContent).not.toContain('Événement créé et matériel réservé.');
   });
 
   it('permet à l’administrateur de restituer un emprunt sans lui donner les boutons de gestion', () => {
@@ -297,11 +307,11 @@ describe('Matériel et emprunts', () => {
     const open = TestBed.inject(NgbModal).open as jasmine.Spy;
     open.and.returnValue({ componentInstance: {}, result: new Promise(() => {}) });
     const component = afficher();
-    fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').click();
-    component.emprunter(disponible);
+    bouton(fixture.nativeElement, 'Créer un événement')!.click();
+    component.creerEvenement();
     fixture.detectChanges();
     expect(open).toHaveBeenCalledTimes(1);
-    expect(fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').disabled).toBeTrue();
+    expect(bouton(fixture.nativeElement, 'Créer un événement')!.disabled).toBeTrue();
   });
 
   it('distingue les emprunts à venir dans les badges et les filtres', () => {
@@ -314,7 +324,7 @@ describe('Matériel et emprunts', () => {
     expect(text).toContain('1 à venir');
     expect(text).toContain('1 disponible(s)');
     expect(text).not.toContain('1 emprunté(s)');
-    expect(fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]').disabled).toBeFalse();
+    expect(bouton(fixture.nativeElement, 'Créer un événement')!.disabled).toBeFalse();
     expect(fixture.nativeElement.querySelector('[aria-label="Restituer Vidéoprojecteur"]')).toBeNull();
     component.statut = 'emprunte';
     expect(component.materielsFiltres).toEqual([]);
@@ -348,12 +358,11 @@ describe('Matériel et emprunts', () => {
     const component = afficher();
     expect(fixture.nativeElement.textContent).toContain('Ajouter du matériel');
     expect(fixture.nativeElement.querySelector('[aria-label="Modifier Vidéoprojecteur"]')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('[aria-label="Emprunter Vidéoprojecteur"]')).toBeNull();
+    expect(bouton(fixture.nativeElement, 'Créer un événement')).toBeDefined();
     expect(fixture.nativeElement.querySelector('#materielHS2').disabled).toBeTrue();
-    component.emprunter(disponible);
     component.changerHorsService(disponible);
     expect(open).not.toHaveBeenCalled();
-    expect(service.emprunter).not.toHaveBeenCalled();
+    expect(service.creerEvenement).not.toHaveBeenCalled();
     component.parametrer();
     expect(open).toHaveBeenCalledWith(MaterielModalComponent, jasmine.any(Object));
     await reference.result;
@@ -370,7 +379,6 @@ describe('Matériel et emprunts', () => {
     const component = afficher();
     fixture.nativeElement.querySelector('[aria-label="Modifier Vidéoprojecteur"]').click();
     expect(open).toHaveBeenCalledWith(ModifierMaterielModalComponent, jasmine.any(Object));
-    expect((reference.componentInstance as any).materiel).toEqual(disponible);
     await reference.result;
     expect(component.materiels).toEqual([modifie]);
     expect(TestBed.inject(ToastService).toasts).toContain(jasmine.objectContaining({ message: 'Matériel modifié.', type: 'success' }));
@@ -455,20 +463,25 @@ describe('Matériel et emprunts', () => {
     expect(component.materielsFiltres.map(m => m.id)).toEqual([5]);
   });
 
-  it('ouvre la sélection pour un administrateur sans emprunter avant confirmation', async () => {
-    storage.getUser.and.returnValue({ id: 3, roles: ['ROLE_ADMIN'] });
-    const reference = { componentInstance: {}, result: Promise.resolve({ ...emprunte, emprunteurId: 4, emprunteurNom: 'Autre membre du CA' }) };
-    const open = TestBed.inject(NgbModal).open as jasmine.Spy;
-    open.and.returnValue(reference);
-    const component = afficher();
-    component.emprunter(disponible);
-    expect(open).toHaveBeenCalledWith(EmpruntMaterielModalComponent, jasmine.any(Object));
-    expect((reference.componentInstance as any).materiel).toEqual(disponible);
-    expect(service.emprunter).not.toHaveBeenCalled();
-    await reference.result;
-    expect(component.materiels[0].emprunteurId).toBe(4);
-    expect(component.actionEnCours).toBeNull();
-  });
+  for (const role of ['ROLE_ADMIN', 'ROLE_MEMBRECA', 'ROLE_SECRETAIRE', 'ROLE_LOGISTIQUE', 'ROLE_REFERENT']) {
+    it(`ouvre la création d’événement pour ${role}`, async () => {
+      storage.getUser.and.returnValue({ id: 3, roles: [role] });
+      const reference = { componentInstance: {}, result: Promise.resolve([disponible]) };
+      const open = TestBed.inject(NgbModal).open as jasmine.Spy;
+      open.and.returnValue(reference);
+      const component = afficher();
+      if (role === 'ROLE_SECRETAIRE' || role === 'ROLE_REFERENT') {
+        expect(fixture.nativeElement.querySelector('[aria-label="Journal d’emprunt de Vidéoprojecteur"]')).toBeNull();
+        component.historique(disponible);
+        expect(open).not.toHaveBeenCalled();
+      }
+      bouton(fixture.nativeElement, 'Créer un événement')!.click();
+      expect(open).toHaveBeenCalledWith(EvenementMaterielModalComponent, jasmine.any(Object));
+      expect(service.creerEvenement).not.toHaveBeenCalled();
+      await reference.result;
+      expect(component.actionEnCours).toBeNull();
+    });
+  }
 
   it('une référence partiellement empruntée reste disponible et restituable', () => {
     const tables = { ...emprunte, nom: 'Tables', quantiteTotale: 10, quantiteEmpruntee: 8, quantiteDisponible: 1, quantiteHorsService: 1, horsService: true };
@@ -479,7 +492,6 @@ describe('Matériel et emprunts', () => {
     component.statut = 'emprunte';
     expect(component.materielsFiltres).toEqual([tables]);
     expect(component.peutRestituer(tables)).toBeTrue();
-    expect(fixture.nativeElement.querySelector('[aria-label="Emprunter Tables"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[aria-label="Restituer Tables"]')).not.toBeNull();
   });
 

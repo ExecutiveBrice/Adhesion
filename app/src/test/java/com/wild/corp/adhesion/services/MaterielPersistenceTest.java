@@ -1,7 +1,10 @@
 package com.wild.corp.adhesion.services;
 
 import com.wild.corp.adhesion.models.Materiel;
+import com.wild.corp.adhesion.models.Adherent;
 import com.wild.corp.adhesion.models.EmpruntMateriel;
+import com.wild.corp.adhesion.models.EvenementMateriel;
+import com.wild.corp.adhesion.models.Salle;
 import com.wild.corp.adhesion.models.User;
 import com.wild.corp.adhesion.models.ERole;
 import com.wild.corp.adhesion.models.resources.*;
@@ -22,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.concurrent.*;
@@ -43,13 +47,121 @@ class MaterielPersistenceTest {
     @Autowired private ZonageRepository zonages;
     @Autowired private UserRepository users;
     @Autowired private EmpruntMaterielRepository emprunts;
+    @Autowired private EvenementMaterielRepository evenements;
+    @Autowired private SalleRepository salles;
+    @Autowired private AdherentRepository adherents;
 
     @AfterEach
     void cleanUp() {
         emprunts.deleteAll();
+        evenements.deleteAll();
+        salles.deleteAll();
         materiels.deleteAll();
         zonages.deleteAll();
+        adherents.deleteAll();
         users.deleteAll();
+    }
+
+    private Long creerAdherent(String prenom, String nom, ERole... roles) {
+        User user = new User(prenom + "@example.org", "password");
+        user.getRoles().addAll(List.of(roles));
+        Adherent adherent = new Adherent();
+        adherent.setPrenom(prenom);
+        adherent.setNom(nom);
+        adherent.setUser(user);
+        return adherents.save(adherent).getId();
+    }
+
+    @Test
+    void overlappingReservationsAreSavedAndFlaggedUntilTheConflictIsResolved() {
+        User membre = users.save(new User("organisateur@example.org", "password"));
+        Long camille = creerAdherent("Camille", "Martin", ERole.ROLE_ADMIN, ERole.ROLE_REFERENT);
+        Long lea = creerAdherent("Léa", "Dupont", ERole.ROLE_REFERENT);
+        Long alex = creerAdherent("Alex", "Bernard", ERole.ROLE_REFERENT);
+        Long membreCa = creerAdherent("Robin", "Robert", ERole.ROLE_MEMBRECA);
+        Long secretaire = creerAdherent("Claude", "Bodin", ERole.ROLE_SECRETAIRE);
+        Long logistique = creerAdherent("Lou", "Rolland", ERole.ROLE_LOGISTIQUE);
+        Long adherentOrdinaire = creerAdherent("Paul", "Moulin", ERole.ROLE_USER);
+        assertThat(service.getOrganisateursEvenement()).extracting(OrganisateurEvenementResponse::id)
+                .containsExactly(alex, secretaire, lea, camille, membreCa, logistique);
+        for (String prenom : List.of("Alex", "Claude", "Léa", "Camille", "Robin", "Lou")) {
+            assertThat(service.estOrganisateurAutorise(prenom + "@example.org")).isTrue();
+        }
+        assertThat(service.estOrganisateurAutorise("Paul@example.org")).isFalse();
+        assertThat(service.estOrganisateurAutorise(membre.getUsername())).isFalse();
+        Long zone = service.createZonage(new ZonageConfiguration(null, "Stock", "#123456")).id();
+        Long tables = service.create(new MaterielRequest("Tables", zone, false, 2)).id();
+        Long chaises = service.create(new MaterielRequest("Chaises", zone, false, 4)).id();
+        LocalDateTime debut = LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(2).atTime(10, 0);
+        var demandeTables = List.of(new EvenementMaterielRequest.Reservation(tables, 2));
+        assertThatThrownBy(() -> service.creerEvenement(new EvenementMaterielRequest("Réunion", "", adherentOrdinaire,
+                debut, debut.plusMinutes(30), demandeTables, null), membre.getUsername()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(evenements.count()).isZero();
+        var premiere = service.creerEvenement(new EvenementMaterielRequest("Réunion", "Ordre du jour", camille,
+                debut, debut.plusMinutes(30), demandeTables, null), membre.getUsername()).getFirst().emprunts().getFirst();
+        assertThat(premiere.evenement().organisateur()).isEqualTo("Camille Martin");
+        assertThat(evenements.findById(premiere.evenement().id()).orElseThrow().getOrganisateurId()).isEqualTo(camille);
+        assertThat(premiere.evenement().fin()).isEqualTo(debut.plusMinutes(30));
+        assertThat(premiere.conflit()).isFalse();
+        assertThat(service.getDisponibilites(debut, debut.plusHours(1)))
+                .filteredOn(m -> m.id().equals(tables)).extracting(DisponibiliteMaterielResponse::quantiteDisponible)
+                .containsExactly(0);
+
+        var suivante = service.creerEvenement(new EvenementMaterielRequest("Réunion suivante", "", membreCa,
+                debut.plusMinutes(30), debut.plusHours(1), demandeTables, null), membre.getUsername()).getFirst()
+                .emprunts().stream().filter(e -> !e.id().equals(premiere.id())).findFirst().orElseThrow();
+        assertThat(suivante.conflit()).isFalse();
+
+        var conflit = service.creerEvenement(new EvenementMaterielRequest("Autre réunion", "", alex,
+                debut, debut.plusMinutes(30), List.of(new EvenementMaterielRequest.Reservation(chaises, 1),
+                new EvenementMaterielRequest.Reservation(tables, 1)), null), membre.getUsername());
+        assertThat(evenements.count()).isEqualTo(3);
+        assertThat(emprunts.count()).isEqualTo(4);
+        var reservationsEnConflit = service.getCalendrier(debut.toLocalDate(), debut.toLocalDate()).stream()
+                .map(EmpruntCalendrierMaterielResponse::emprunt).filter(EmpruntMaterielResponse::conflit).toList();
+        assertThat(reservationsEnConflit).extracting(e -> e.evenement().organisateur())
+                .containsExactlyInAnyOrder("Camille Martin", "Alex Bernard");
+        assertThat(conflit).filteredOn(m -> m.id().equals(chaises))
+                .flatExtracting(MaterielResponse::emprunts).noneMatch(EmpruntMaterielResponse::conflit);
+
+        long aAnnuler = reservationsEnConflit.stream().filter(e -> e.evenement().organisateur().equals("Alex Bernard"))
+                .findFirst().orElseThrow().id();
+        service.annulerReservation(tables, aAnnuler, membre.getUsername(), false);
+        assertThat(service.getHistorique(tables)).noneMatch(EmpruntMaterielResponse::conflit);
+        assertThatThrownBy(() -> service.getDisponibilites(debut.plusMinutes(15), debut.plusHours(1)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void roomOnlyEventAppearsInGeneralCalendarAcrossOccupiedDays() {
+        User membre = users.save(new User("organisateur@example.org", "password"));
+        Long camille = creerAdherent("Camille", "Martin", ERole.ROLE_ADMIN);
+        Salle salle = salles.save(Salle.builder().nom("Salle du parc").adresse("42 rue du Parc").couleur("#123456").build());
+        LocalDate jour = LocalDate.of(2027, 1, 19);
+        LocalDateTime debut = jour.atTime(19, 30);
+        LocalDateTime fin = jour.plusDays(2).atStartOfDay();
+        var demande = new EvenementMaterielRequest("Réunion", "Ordre du jour", camille, debut, fin, List.of(), salle.getId());
+
+        assertThat(service.creerEvenement(demande, membre.getUsername())).isEmpty();
+        assertThat(emprunts.count()).isZero();
+        assertThat(service.getReservationsSalle(jour, jour)).hasSize(1);
+        assertThat(service.getReservationsSalle(jour.plusDays(1), jour.plusDays(1))).singleElement()
+                .satisfies(reservation -> {
+                    assertThat(reservation.titre()).isEqualTo("Réunion");
+                    assertThat(reservation.lieu()).isEqualTo(salle.getNom());
+                    assertThat(reservation.adresseSalle()).isEqualTo(salle.getAdresse());
+                    assertThat(reservation.couleurSalle()).isEqualTo(salle.getCouleur());
+                    assertThat(reservation.debut()).isEqualTo(debut);
+                    assertThat(reservation.fin()).isEqualTo(fin);
+                });
+        assertThat(service.getReservationsSalle(jour.plusDays(2), jour.plusDays(2))).isEmpty();
+        assertThatThrownBy(() -> service.creerEvenement(
+                new EvenementMaterielRequest("Réunion", "", camille, debut, fin, List.of(), -1L), membre.getUsername()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(evenements.count()).isEqualTo(1);
     }
 
     @Test
@@ -70,6 +182,27 @@ class MaterielPersistenceTest {
         service.update(cree.id(), new MaterielRequest("Projecteur", zone, null, 1, ""));
         assertThat(service.getAll().getFirst().image()).isNull();
         assertThat(materiels.findById(cree.id()).orElseThrow().getImage()).isNull();
+    }
+
+    @Test
+    void calendarIncludesAllEventEquipmentEvenWhenSomeWasReturnedBeforeThePeriod() {
+        Long zone = service.createZonage(new ZonageConfiguration(null, "Stock", "#123456")).id();
+        Materiel tables = materiels.findById(service.create(new MaterielRequest("Tables", zone, false, 10)).id()).orElseThrow();
+        Materiel chaises = materiels.findById(service.create(new MaterielRequest("Chaises", zone, false, 20)).id()).orElseThrow();
+        LocalDateTime debut = LocalDateTime.of(2026, 12, 31, 14, 0);
+        EvenementMateriel evenement = evenements.save(EvenementMateriel.builder().nom("Fête du quartier")
+                .description("").organisateur("Camille").debut(debut).fin(debut.toLocalDate().plusDays(2).atStartOfDay())
+                .build());
+        OffsetDateTime dateEmprunt = debut.atZone(ZoneId.of("Europe/Paris")).toOffsetDateTime();
+        emprunts.save(EmpruntMateriel.builder().materiel(tables).evenement(evenement).dateEmprunt(dateEmprunt)
+                .dateDebut(debut.toLocalDate()).dateRetour(dateEmprunt.plusHours(1)).build());
+        emprunts.save(EmpruntMateriel.builder().materiel(chaises).evenement(evenement).dateEmprunt(dateEmprunt)
+                .dateDebut(debut.toLocalDate()).build());
+
+        LocalDate jour = debut.toLocalDate().plusDays(1);
+        assertThat(service.getCalendrier(jour, jour)).extracting(EmpruntCalendrierMaterielResponse::materielNom)
+                .containsExactlyInAnyOrder("Tables", "Chaises");
+        assertThat(service.getCalendrier(jour.plusDays(1), jour.plusDays(1))).isEmpty();
     }
 
     @Test

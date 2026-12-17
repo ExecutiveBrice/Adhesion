@@ -9,28 +9,42 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.OffsetDateTime;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 @Service
 @Transactional
 public class MaterielServices {
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
+    private static final Set<ERole> ROLES_ORGANISATEUR = Set.of(
+            ERole.ROLE_ADMIN, ERole.ROLE_MEMBRECA, ERole.ROLE_SECRETAIRE, ERole.ROLE_LOGISTIQUE, ERole.ROLE_REFERENT);
     private final MaterielRepository materielRepository;
     private final ZonageRepository zonageRepository;
     private final UserRepository userRepository;
     private final EmpruntMaterielRepository empruntRepository;
+    private final EvenementMaterielRepository evenementRepository;
+    private final SalleRepository salleRepository;
+    private final AdherentRepository adherentRepository;
 
     public MaterielServices(MaterielRepository materielRepository, ZonageRepository zonageRepository,
-            UserRepository userRepository, EmpruntMaterielRepository empruntRepository) {
+            UserRepository userRepository, EmpruntMaterielRepository empruntRepository,
+            EvenementMaterielRepository evenementRepository, SalleRepository salleRepository,
+            AdherentRepository adherentRepository) {
         this.materielRepository = materielRepository;
         this.zonageRepository = zonageRepository;
         this.userRepository = userRepository;
         this.empruntRepository = empruntRepository;
+        this.evenementRepository = evenementRepository;
+        this.salleRepository = salleRepository;
+        this.adherentRepository = adherentRepository;
     }
 
     public void reprendreReservationsExistantes() {
@@ -46,10 +60,18 @@ public class MaterielServices {
         if (debut == null || fin == null || fin.isBefore(debut) || !fin.isBefore(debut.plusMonths(2))) {
             throw erreur(HttpStatus.BAD_REQUEST, "La période du calendrier doit être comprise entre un jour et deux mois");
         }
+        var empruntsOuverts = new HashMap<Long, List<EmpruntMateriel>>();
+        LocalDateTime maintenant = LocalDateTime.now(PARIS);
         return empruntRepository.findForCalendrier(debut.atStartOfDay(PARIS).toOffsetDateTime(), fin,
-                fin.plusDays(1).atStartOfDay(PARIS).toOffsetDateTime()).stream()
-                .map(e -> new EmpruntCalendrierMaterielResponse(e.getMateriel().getId(), e.getMateriel().getNom(),
-                        toConfiguration(e.getMateriel().getZonage()), toEmpruntResponse(e))).toList();
+                fin.plusDays(1).atStartOfDay(PARIS).toOffsetDateTime(),
+                debut.atStartOfDay(), fin.plusDays(1).atStartOfDay()).stream()
+                .map(e -> {
+                    Materiel materiel = e.getMateriel();
+                    boolean conflit = e.getEvenement() != null && estOuvert(e) && enConflit(e, materiel,
+                            empruntsOuverts.computeIfAbsent(materiel.getId(), id -> ouverts(materiel)), maintenant);
+                    return new EmpruntCalendrierMaterielResponse(materiel.getId(), materiel.getNom(),
+                            toConfiguration(materiel.getZonage()), toEmpruntResponse(e, conflit));
+                }).toList();
     }
 
     public MaterielResponse create(MaterielRequest request) {
@@ -92,19 +114,133 @@ public class MaterielServices {
         materielRepository.delete(materiel);
     }
 
-    public MaterielResponse emprunter(Long id, String username) {
+    @Transactional(readOnly = true)
+    public List<DisponibiliteMaterielResponse> getDisponibilites(LocalDateTime debut, LocalDateTime fin) {
+        validerCreneau(debut, fin);
+        LocalDateTime maintenant = LocalDateTime.now(PARIS);
+        return materielRepository.findAllByOrderByNomAscIdAsc().stream()
+                .map(m -> new DisponibiliteMaterielResponse(m.getId(), m.getNom(), m.getZonage().getNom(),
+                        (int) Math.max(0, soldeSurCreneau(m, ouverts(m), debut, fin, maintenant))))
+                .toList();
+    }
+
+    public List<MaterielResponse> creerEvenement(EvenementMaterielRequest request, String username) {
+        validerCreneau(request.debut(), request.fin());
+        String nom = nomValide(request.nom(), 150, "nouvel événement");
+        String description = request.description() == null ? "" : request.description().trim();
+        if (description.length() > 2000) {
+            throw erreur(HttpStatus.BAD_REQUEST, "La description est limitée à 2000 caractères");
+        }
+        if (request.organisateurId() == null) {
+            throw erreur(HttpStatus.BAD_REQUEST, "Sélectionnez un organisateur");
+        }
+        var organisateur = adherentRepository.findOrganisateursEvenement(request.organisateurId(), null, ROLES_ORGANISATEUR)
+                .stream().findFirst().orElseThrow(() -> erreur(HttpStatus.BAD_REQUEST,
+                        "Sélectionnez un adhérent autorisé à organiser un événement"));
+        List<EvenementMaterielRequest.Reservation> reservations = request.materiels() == null ? List.of() : request.materiels();
+        if (reservations.isEmpty() && request.salleId() == null) {
+            throw erreur(HttpStatus.BAD_REQUEST, "Sélectionnez une salle ou au moins un matériel");
+        }
+        Salle salle = request.salleId() == null ? null : salleRepository.findById(request.salleId())
+                .orElseThrow(() -> erreur(HttpStatus.BAD_REQUEST, "La salle sélectionnée n’est plus disponible dans le paramétrage"));
+
+        // Les transactions concurrentes verrouillent les références dans le même ordre.
+        var quantites = new TreeMap<Long, Integer>();
+        for (var ligne : reservations) {
+            if (ligne == null || ligne.materielId() == null || ligne.quantite() == null
+                    || quantites.putIfAbsent(ligne.materielId(), quantitePositive(ligne.quantite())) != null) {
+                throw erreur(HttpStatus.BAD_REQUEST, "Chaque matériel doit apparaître une seule fois avec sa quantité");
+            }
+        }
+        User acteur = utilisateur(username);
+        var materiels = quantites.keySet().stream().map(this::materiel).toList();
+        OffsetDateTime maintenant = OffsetDateTime.now(PARIS);
+        EvenementMateriel evenement = evenementRepository.save(EvenementMateriel.builder().nom(nom)
+                .description(description).organisateur(organisateur.nom()).organisateurId(organisateur.id())
+                .debut(request.debut()).fin(request.fin())
+                .salle(salle).build());
+        for (Materiel materiel : materiels) {
+            empruntRepository.save(EmpruntMateriel.builder().materiel(materiel).evenement(evenement)
+                    .quantite(quantites.get(materiel.getId())).emprunteurId(acteur.getId())
+                    .emprunteurNom(nomUtilisateur(acteur)).enregistreParId(acteur.getId()).enregistreParNom(nomUtilisateur(acteur))
+                    .dateEmprunt(maintenant.withOffsetSameInstant(ZoneOffset.UTC)).reservation(true)
+                    .dateDebut(request.debut().toLocalDate()).dateFinPrevue(request.fin().minusNanos(1).toLocalDate()).build());
+        }
+        return materiels.stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean estOrganisateurAutorise(String username) {
+        return username != null && !adherentRepository.findOrganisateursEvenement(null, username, ROLES_ORGANISATEUR).isEmpty();
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrganisateurEvenementResponse> getOrganisateursEvenement() {
+        return adherentRepository.findOrganisateursEvenement(null, null, ROLES_ORGANISATEUR);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationSalleCalendrierResponse> getReservationsSalle(LocalDate debut, LocalDate fin) {
+        if (fin.isBefore(debut) || !fin.isBefore(debut.plusMonths(2))) {
+            throw erreur(HttpStatus.BAD_REQUEST, "La période du calendrier doit être comprise entre un jour et deux mois");
+        }
+        return evenementRepository.findReservationsSalle(debut.atStartOfDay(), fin.plusDays(1).atStartOfDay());
+    }
+
+    private void validerCreneau(LocalDateTime debut, LocalDateTime fin) {
+        if (!demiHeureValide(debut) || !demiHeureValide(fin) || !fin.isAfter(debut)) {
+            throw erreur(HttpStatus.BAD_REQUEST,
+                    "Choisissez des horaires valides à la demi-heure, avec une fin après le début (heure de Paris)");
+        }
+    }
+
+    private boolean demiHeureValide(LocalDateTime horaire) {
+        return horaire != null && horaire.getMinute() % 30 == 0 && horaire.getSecond() == 0 && horaire.getNano() == 0
+                && PARIS.getRules().isValidOffset(horaire, horaire.atZone(PARIS).getOffset());
+    }
+
+    private long soldeSurCreneau(Materiel materiel, List<EmpruntMateriel> ouverts, LocalDateTime debut,
+            LocalDateTime fin, LocalDateTime maintenant) {
+        var mouvements = new TreeMap<LocalDateTime, Long>();
+        for (EmpruntMateriel emprunt : ouverts) {
+            EvenementMateriel evenement = emprunt.getEvenement();
+            LocalDateTime debutEmprunt = evenement != null ? evenement.getDebut()
+                    : emprunt.getDateDebut() != null ? emprunt.getDateDebut().atStartOfDay()
+                    : emprunt.getDateEmprunt().atZoneSameInstant(PARIS).toLocalDateTime();
+            LocalDateTime finEmprunt = evenement != null ? evenement.getFin()
+                    : emprunt.getDateFinPrevue() == null ? LocalDateTime.MAX
+                    : emprunt.getDateFinPrevue().plusDays(1).atStartOfDay();
+            if (!estReserve(emprunt, maintenant.toLocalDate()) && !finEmprunt.isAfter(maintenant)) {
+                finEmprunt = LocalDateTime.MAX;
+            }
+            if (debutEmprunt.isBefore(fin) && finEmprunt.isAfter(debut)) {
+                long quantite = emprunt.getQuantite() - emprunt.getQuantiteRetournee();
+                mouvements.merge(debutEmprunt.isAfter(debut) ? debutEmprunt : debut, quantite, Long::sum);
+                mouvements.merge(finEmprunt.isBefore(fin) ? finEmprunt : fin, -quantite, Long::sum);
+            }
+        }
+        long occupe = materiel.getEmprunteurId() == null ? 0 : 1;
+        long maximumOccupe = occupe;
+        for (long mouvement : mouvements.values()) {
+            occupe += mouvement;
+            maximumOccupe = Math.max(maximumOccupe, occupe);
+        }
+        return materiel.getQuantiteTotale() - materiel.getQuantiteHorsService() - maximumOccupe;
+    }
+
+    MaterielResponse emprunter(Long id, String username) {
         return emprunter(id, username, null, false);
     }
 
-    public MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur) {
+    MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur) {
         return emprunter(id, username, emprunteurId, administrateur, 1);
     }
 
-    public MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur, Integer quantite) {
+    MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur, Integer quantite) {
         return emprunter(id, username, emprunteurId, administrateur, quantite, null, null);
     }
 
-    public MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur,
+    MaterielResponse emprunter(Long id, String username, Long emprunteurId, boolean administrateur,
             Integer quantite, LocalDate dateDebut, LocalDate dateFinPrevue) {
         LocalDate aujourdHui = LocalDate.now(PARIS);
         if (dateDebut == null && dateFinPrevue == null) {
@@ -144,8 +280,9 @@ public class MaterielServices {
         Materiel materiel = materiel(id);
         LocalDate aujourdHui = LocalDate.now(PARIS);
         EmpruntMateriel reservation = reservation(materiel, reservationId, username, administrateur, aujourdHui);
-        if (reservation.getDateDebut().isAfter(aujourdHui)) {
-            throw erreur(HttpStatus.CONFLICT, "La réservation peut être utilisée à partir de sa date de début");
+        if (reservation.getDateDebut().isAfter(aujourdHui)
+                || (reservation.getEvenement() != null && reservation.getEvenement().getDebut().isAfter(LocalDateTime.now(PARIS)))) {
+            throw erreur(HttpStatus.CONFLICT, "La réservation peut être utilisée à partir de son début");
         }
         if (reservation.getQuantite() > materiel.getQuantiteTotale() - materiel.getQuantiteHorsService() - quantiteEmpruntee(materiel)) {
             throw erreur(HttpStatus.CONFLICT, "Quantité disponible insuffisante");
@@ -239,21 +376,37 @@ public class MaterielServices {
     }
 
     public List<EmpruntMaterielResponse> getHistorique(Long id) {
-        materiel(id);
-        return empruntRepository.findAllByMaterielIdOrderByDateEmpruntDescIdDesc(id).stream()
-                .map(this::toEmpruntResponse).toList();
+        Materiel materiel = materiel(id);
+        var historique = empruntRepository.findAllByMaterielIdOrderByDateEmpruntDescIdDesc(id);
+        var ouverts = historique.stream().filter(this::estOuvert).toList();
+        LocalDateTime maintenant = LocalDateTime.now(PARIS);
+        return historique.stream().map(e -> toEmpruntResponse(e, enConflit(e, materiel, ouverts, maintenant))).toList();
     }
 
-    private EmpruntMaterielResponse toEmpruntResponse(EmpruntMateriel emprunt) {
+    private boolean enConflit(EmpruntMateriel emprunt, Materiel materiel, List<EmpruntMateriel> ouverts,
+            LocalDateTime maintenant) {
+        EvenementMateriel evenement = emprunt.getEvenement();
+        return evenement != null && estOuvert(emprunt)
+                && soldeSurCreneau(materiel, ouverts, evenement.getDebut(), evenement.getFin(), maintenant) < 0;
+    }
+
+    private EmpruntMaterielResponse toEmpruntResponse(EmpruntMateriel emprunt, boolean conflit) {
+        EvenementMateriel evenement = emprunt.getEvenement();
+        var evenementResponse = evenement == null ? null : new EvenementMaterielResponse(evenement.getId(),
+                evenement.getNom(), evenement.getDescription(), evenement.getOrganisateur(), evenement.getDebut(), evenement.getFin());
         return new EmpruntMaterielResponse(emprunt.getId(), emprunt.getEmprunteurId(), emprunt.getEmprunteurNom(),
                 emprunt.getDateEmprunt(), emprunt.getDateRetour(), emprunt.getEnregistreParNom(), emprunt.getRapporteParNom(),
                 emprunt.getHorsService(), emprunt.getCommentaire(), emprunt.getQuantite(), emprunt.getQuantiteRetournee(), List.copyOf(emprunt.getRetours()),
-                emprunt.getDateDebut(), emprunt.getDateFinPrevue(), emprunt.getReservation(), emprunt.getDateAnnulation());
+                emprunt.getDateDebut(), emprunt.getDateFinPrevue(), emprunt.getReservation(), emprunt.getDateAnnulation(), evenementResponse, conflit);
     }
 
     private List<EmpruntMateriel> ouverts(Materiel materiel) {
         return empruntRepository.findAllByMaterielIdOrderByDateEmpruntDescIdDesc(materiel.getId()).stream()
-                .filter(e -> e.getHorsService() == null && e.getDateRetour() == null && e.getDateAnnulation() == null).toList();
+                .filter(this::estOuvert).toList();
+    }
+
+    private boolean estOuvert(EmpruntMateriel emprunt) {
+        return emprunt.getHorsService() == null && emprunt.getDateRetour() == null && emprunt.getDateAnnulation() == null;
     }
 
     private boolean estReserve(EmpruntMateriel emprunt, LocalDate aujourdHui) {
@@ -362,7 +515,8 @@ public class MaterielServices {
     }
 
     private MaterielResponse toResponse(Materiel materiel) {
-        LocalDate aujourdHui = LocalDate.now(PARIS);
+        LocalDateTime maintenant = LocalDateTime.now(PARIS);
+        LocalDate aujourdHui = maintenant.toLocalDate();
         List<EmpruntMateriel> ouverts = ouverts(materiel);
         List<EmpruntMateriel> enCours = ouverts.stream().filter(e -> !estReserve(e, aujourdHui)).toList();
         int empruntee = enCours.stream().mapToInt(e -> e.getQuantite() - e.getQuantiteRetournee()).sum();
@@ -372,7 +526,8 @@ public class MaterielServices {
                 premier == null ? null : premier.getDateEmprunt(), materiel.getQuantiteHorsService() > 0, materiel.getProbleme(),
                 materiel.getQuantiteTotale(), materiel.getQuantiteHorsService(), empruntee,
                 Math.max(0, materiel.getQuantiteTotale() - materiel.getQuantiteHorsService() - empruntee),
-                ouverts.stream().map(this::toEmpruntResponse).toList(), materiel.getImage());
+                ouverts.stream().map(e -> toEmpruntResponse(e, enConflit(e, materiel, ouverts, maintenant))).toList(),
+                materiel.getImage());
     }
 
     private ResponseStatusException erreur(HttpStatus statut, String message) {

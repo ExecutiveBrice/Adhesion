@@ -1,4 +1,4 @@
-<section class="calendrier-materiel" aria-label="Calendrier des emprunts" [attr.aria-busy]="chargement()">
+<section class="calendrier-materiel" aria-label="Calendrier des événements" [attr.aria-busy]="chargement()">
   <nav class="calendrier-navigation" aria-label="Navigation entre les mois">
     <button type="button" class="btn btn-outline-secondary" aria-label="Mois précédent" (click)="changerMois(-1)">
       <span aria-hidden="true">‹</span>
@@ -21,67 +21,78 @@
           <div class="jours-mois">
             @for (jour of periode.jours; track $index) {
               @if (jour) {
-                <button type="button" class="calendrier-jour" [class.aujourdhui]="jour.iso === statutEmprunt.dateCourante"
-                  [class.selectionne]="jour.iso === selection()" [attr.aria-pressed]="jour.iso === selection()"
-                  [attr.aria-current]="jour.iso === statutEmprunt.dateCourante ? 'date' : null"
-                  [attr.aria-label]="libelleJour(jour)" [attr.data-date]="jour.iso" (click)="selectionnerJour(jour.iso)">
-                  <span class="jour-numero">{{jour.numero}}</span>
-                  @for (entree of jour.emprunts.slice(0, 2); track entree.emprunt.id) {
-                    @let statut = statutCalendrier(entree.emprunt);
-                    <span class="jour-emprunt" [class.en-cours]="statut === 'En cours'" [class.depassement]="statut === 'En dépassement'" [class.a-venir]="statut === 'Programmé'" [class.rapporte]="statut === 'Terminé'"
-                      [title]="entree.materielNom + ' · ' + (entree.emprunt.emprunteurNom || 'Emprunteur inconnu') + ' · ' + statut">
-                      {{entree.materielNom}}
-                    </span>
+                <div class="calendrier-jour" [class.aujourdhui]="jour.iso === statutEmprunt.dateCourante" [attr.data-date]="jour.iso">
+                  <span class="jour-numero" [attr.aria-label]="jour.libelle"
+                    [attr.aria-current]="jour.iso === statutEmprunt.dateCourante ? 'date' : null">{{jour.numero}}</span>
+                  @for (entree of jour.evenements; track entree.evenement.id) {
+                    <button type="button" class="jour-evenement" aria-haspopup="dialog"
+                      [attr.aria-label]="entree.evenement.nom + ' · ' + jour.libelle" [title]="entree.evenement.nom"
+                      (click)="ouvrirEvenement(entree, detailEvenement)">{{entree.evenement.nom}}</button>
                   }
-                  @if (jour.emprunts.length > 2) { <span class="jour-suite">+{{jour.emprunts.length - 2}}</span> }
-                </button>
+                </div>
               } @else { <span class="jour-vide" aria-hidden="true"></span> }
             }
           </div>
         </section>
       }
     </div>
-    @if (jourSelectionne(); as jour) {
-      <div class="calendrier-detail" aria-live="polite">
-        <h2 class="h6">{{jour.libelle}} <span class="text-body-secondary">· {{jour.emprunts.length}} emprunt(s)</span></h2>
-        <ul class="emprunts-jour">
-          @for (entree of jour.emprunts; track entree.emprunt.id) {
-            @let emprunt = entree.emprunt;
-            @let statut = statutCalendrier(emprunt);
-            @let selectionne = empruntSelectionneId() === emprunt.id;
-            <li class="emprunt-fiche" [class.selectionne]="selectionne">
-              <button type="button" class="emprunt-detail" [attr.aria-expanded]="selectionne"
-                [attr.aria-controls]="'actions-emprunt-' + emprunt.id"
-                (click)="empruntSelectionneId.set(selectionne ? null : emprunt.id)">
-                <span class="d-flex flex-wrap gap-2 align-items-center">
-                  <strong>{{entree.materielNom}} × {{emprunt.quantite ?? 1}}</strong>
-                  <span class="badge" [class.text-bg-warning]="statut === 'En cours'" [class.text-bg-danger]="statut === 'En dépassement'" [class.text-bg-primary]="statut === 'Programmé'" [class.text-bg-success]="statut === 'Terminé'">{{statut}}</span>
-                </span>
-                <span>{{emprunt.emprunteurNom || 'Emprunteur inconnu'}} · {{entree.zonage.nom}}</span>
-                <span class="text-body-secondary">Du {{(emprunt.dateDebut || emprunt.dateEmprunt) | date:'dd/MM/yyyy'}}
-                  @if (emprunt.dateFinPrevue) { au {{emprunt.dateFinPrevue | date:'dd/MM/yyyy'}} (prévu) }
-                  @else { · Fin non précisée }
-                </span>
-                @if (emprunt.dateRetour) { <span class="text-body-secondary">Rapporté le {{emprunt.dateRetour | date:'dd/MM/yyyy'}}</span> }
-                @else if (emprunt.quantiteRetournee) { <span>{{(emprunt.quantite ?? 1) - emprunt.quantiteRetournee}} restant(s) à rendre</span> }
-              </button>
-              <div class="emprunt-actions" [id]="'actions-emprunt-' + emprunt.id" [hidden]="!selectionne">
-                @if (selectionne && statutEmprunt.peutGerer(emprunt, utilisateur)) {
-                  @if (statut === 'Programmé') {
-                    <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="operationEnCours()"
-                      (click)="annulerReservation.emit(entree)">Annuler la réservation</button>
-                  } @else if (statut === 'En cours' || statut === 'En dépassement') {
-                    <button type="button" class="btn btn-outline-primary btn-sm" [disabled]="operationEnCours()"
-                      (click)="restituerEmprunt.emit(entree)">Restituer</button>
-                  }
-                }
-                <button type="button" class="btn btn-outline-secondary btn-sm"
-                  (click)="afficherMateriel.emit(entree)">Afficher dans la liste du matériel</button>
-              </div>
-            </li>
-          } @empty { <li class="text-body-secondary">Aucun emprunt pour cette journée.</li> }
-        </ul>
-      </div>
-    }
   }
 </section>
+
+<ng-template #detailEvenement let-modale>
+  @if (evenementSelectionne(); as entree) {
+    <div class="modal-header">
+      <h2 id="detail-evenement-materiel-title" class="modal-title h5 text-break">{{entree.evenement.nom}}</h2>
+      <button type="button" class="btn-close" aria-label="Fermer" (click)="modale.dismiss()"></button>
+    </div>
+    <div class="modal-body">
+      <dl class="row mb-3">
+        <dt class="col-sm-4">Organisateur</dt>
+        <dd class="col-sm-8 text-break">{{entree.evenement.organisateur}}</dd>
+        <dt class="col-sm-4">Début</dt>
+        <dd class="col-sm-8">{{entree.evenement.debut + 'Z' | date:'dd/MM/yyyy HH:mm':'UTC'}}</dd>
+        <dt class="col-sm-4">Fin</dt>
+        <dd class="col-sm-8 mb-0">{{entree.evenement.fin + 'Z' | date:'dd/MM/yyyy HH:mm':'UTC'}}</dd>
+      </dl>
+      @if (entree.evenement.description) {
+        <p class="description-evenement text-break">{{entree.evenement.description}}</p>
+      }
+
+      <h3 class="h6">Matériel emprunté</h3>
+      <ul class="list-group">
+        @for (ligne of entree.emprunts; track ligne.emprunt.id) {
+          @let emprunt = ligne.emprunt;
+          @let statut = statutCalendrier(emprunt);
+          <li class="list-group-item" [attr.data-emprunt-id]="emprunt.id">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+              <strong class="text-break">{{ligne.materielNom}} × {{emprunt.quantite ?? 1}}</strong>
+              <span class="badge" [class.text-bg-warning]="statut === 'En cours'" [class.text-bg-danger]="statut === 'En dépassement'"
+                [class.text-bg-primary]="statut === 'Programmé'" [class.text-bg-success]="statut === 'Terminé'">{{statut}}</span>
+            </div>
+            <div class="small text-body-secondary text-break">
+              {{ligne.zonage.nom}}
+              @if (emprunt.dateRetour) { · Rapporté le {{emprunt.dateRetour | date:'dd/MM/yyyy'}} }
+              @else if (emprunt.quantiteRetournee) { · {{(emprunt.quantite ?? 1) - emprunt.quantiteRetournee}} restant(s) à rendre }
+            </div>
+            @if (emprunt.conflit) {
+              <span class="badge text-bg-warning"><fa-icon [icon]="faTriangleExclamation" class="me-1" aria-hidden="true"></fa-icon>Conflit de réservation</span>
+            }
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              @if (statutEmprunt.peutGerer(emprunt, utilisateur)) {
+                @if (statut === 'Programmé') {
+                  <button type="button" class="btn btn-outline-danger btn-sm" [disabled]="operationEnCours()"
+                    (click)="modale.close(); annulerReservation.emit(ligne)">Annuler la réservation</button>
+                } @else if (statut === 'En cours' || statut === 'En dépassement') {
+                  <button type="button" class="btn btn-outline-primary btn-sm" [disabled]="operationEnCours()"
+                    (click)="modale.close(); restituerEmprunt.emit(ligne)">Restituer</button>
+                }
+              }
+              <button type="button" class="btn btn-outline-secondary btn-sm"
+                (click)="modale.close(); afficherMateriel.emit(ligne)">Afficher dans la liste du matériel</button>
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</ng-template>
