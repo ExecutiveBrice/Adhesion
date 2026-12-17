@@ -4,6 +4,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: NONE
       ADHESION_SECURITY_CORS_ALLOWED_ORIGINS: ${ADHESION_SECURITY_CORS_ALLOWED_ORIGINS:-http://localhost:4200,https://localhost:4200}
       SPRING_DATASOURCE_URL: jdbc:postgresql://host.docker.internal:8105/${DB_NAME}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
@@ -11,3 +12,7 @@ services:
   db_adhesion:
     ports: !override
       - "8106:5432"
+
+networks:
+  traefik_web:
+    external: false

@@ -15,6 +15,8 @@ Liquibase applique les migrations manquantes sur la base configurée pour l'appl
 
 ## Connexion et CORS en production
 
+Les conteneurs Adhesion rejoignent le réseau Docker externe `traefik_web`, auquel Traefik doit déjà être connecté. La surcharge `docker-compose.local.yml` laisse Compose créer un réseau propre au projet pour le développement local.
+
 Compose transmet à l'application les origines autorisées `https://${DNS_NAME}` et `https://www.${DNS_NAME}`. `DNS_NAME` doit contenir uniquement le nom de domaine (par exemple `association.fr`, sans protocole ni chemin).
 
 Pour autoriser d'autres origines, définir `ADHESION_SECURITY_CORS_ALLOWED_ORIGINS` dans le fichier `.env` du serveur, avec une liste séparée par des virgules, par exemple :
@@ -38,10 +40,10 @@ Un simple `docker compose restart` ne recharge pas les variables d'environnement
 Les trois routes renvoient des tableaux JSON.
 
 - `GET /externe/v1/seances` renvoie les séances avec leur titre, leurs horaires locaux, leur état et leur commentaire. Les paramètres `dateDebut` et `dateFin` sont obligatoires, au format `AAAA-MM-JJ`. Les deux dates sont incluses et l’écart maximal est de 370 jours.
-- `GET /externe/v1/activites` liste les activités avec les champs `id`, `nom`, `horaire` et `lien`.
+- `GET /externe/v1/activites` renvoie les noms d’activités triés, sans doublons ni noms vides, par exemple `["Pilates", "Yoga"]`.
 - `GET /externe/v1/salles` liste les salles avec les champs `id`, `nom`, `adresse` et `couleur`.
 
-Chaque séance contient les objets `activite` et `salle` au même format que les listes. Utiliser `activite.id` et `salle.id` pour filtrer les séances. Le champ `salle` vaut `null` si aucune salle n’a été affectée à la séance.
+Chaque séance contient un objet `activite` avec les champs `id`, `nom`, `horaire` et `lien`, ainsi qu’un objet `salle` au même format que la liste des salles. Utiliser `activite.nom` pour regrouper les séances qui partagent un nom et `salle.id` pour filtrer par salle. Le champ `salle` vaut `null` si aucune salle n’a été affectée à la séance.
 
 Dans [Swagger UI](http://localhost:8000/swagger-ui/index.html), sélectionner **Calendrier externe**, ouvrir une route et cliquer sur **Try it out**. Saisir la clé de test dans `X-API-Key`, puis cliquer sur **Execute**. Pour réutiliser la même clé sur les trois routes, la saisir dans **Authorize** et laisser le champ `X-API-Key` vide. Pour tester une autre clé dans le champ, retirer d’abord la clé saisie dans **Authorize**.
 

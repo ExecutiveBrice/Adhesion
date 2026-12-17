@@ -42,10 +42,18 @@
       </column>
     </addColumn>
   </changeSet>
-  <changeSet id="materiel-evenements-organisateur" author="adhesion">
+  <changeSet id="materiel-evenements-organisateur-id" author="adhesion">
+    <preConditions onFail="MARK_RAN">
+      <not><columnExists tableName="evenement_materiel" columnName="organisateur_id"/></not>
+    </preConditions>
     <addColumn tableName="evenement_materiel">
       <column name="organisateur_id" type="bigint"/>
     </addColumn>
+  </changeSet>
+  <changeSet id="materiel-evenements-organisateur" author="adhesion">
+    <!-- Empreintes de la version qui effectuait les deux opérations. -->
+    <validCheckSum>8:054eaa684969d2813ba73f24d58e901b</validCheckSum>
+    <validCheckSum>9:126c45f58147bd80be8a38c2555e78e9</validCheckSum>
     <modifyDataType tableName="evenement_materiel" columnName="organisateur" newDataType="varchar(511)"/>
   </changeSet>
 </databaseChangeLog>

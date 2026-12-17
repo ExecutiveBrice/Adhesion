@@ -45,6 +45,7 @@ services:
       - ADHESION_CALENDRIER_API_KEY=${ADHESION_CALENDRIER_API_KEY:-}
       - JWT_SECRET=${JWT_SECRET}
       - SERVER_PORT=8000
+      - SERVER_FORWARD_HEADERS_STRATEGY=FRAMEWORK
       - BREVO_APIKEY_PRIVATE=${BREVO_APIKEY_PRIVATE}
       - BREVO_NEWSLETTER_LIST_ID=${BREVO_NEWSLETTER_LIST_ID:-0}
       - SHOP_PAYMENT_PROVIDER=${SHOP_PAYMENT_PROVIDER:-manual}
@@ -63,9 +64,8 @@ services:
       - "traefik.http.routers.app_adhesion.priority=10000"
       - "traefik.http.routers.app_adhesion.rule=(Host(`${DNS_NAME}`) || Host(`www.${DNS_NAME}`)) && PathPrefix(`/adhesion/api/`)"
 
-      - "traefik.http.routers.app_adhesion.middlewares=app_adhesion-replacepathregex"
-      - "traefik.http.middlewares.app_adhesion-replacepathregex.replacepathregex.regex=^/adhesion/api/(.*)"
-      - "traefik.http.middlewares.app_adhesion-replacepathregex.replacepathregex.replacement=/$$1"
+      - "traefik.http.routers.app_adhesion.middlewares=app_adhesion-stripprefix"
+      - "traefik.http.middlewares.app_adhesion-stripprefix.stripprefix.prefixes=/adhesion/api"
 
       - "traefik.http.routers.app_adhesion.entrypoints=websecure"
       - "traefik.http.routers.app_adhesion.tls=true"
@@ -101,3 +101,4 @@ volumes:
 
 networks:
   traefik_web:
+    external: true

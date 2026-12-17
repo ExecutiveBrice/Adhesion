@@ -12,6 +12,37 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MaterielMigrationTest {
     @Test
+    void preservesOrganiserIdsWhenMigratingRestoredEvents() throws Exception {
+        var source = new EmbeddedDatabaseBuilder().generateUniqueName(true)
+                .setType(EmbeddedDatabaseType.H2).build();
+        try {
+            var jdbc = new JdbcTemplate(source);
+            jdbc.execute("""
+                    CREATE TABLE evenement_materiel (
+                        id bigint PRIMARY KEY,
+                        organisateur varchar(150) NOT NULL,
+                        organisateur_id bigint
+                    )
+                    """);
+            jdbc.update("INSERT INTO evenement_materiel VALUES (1, 'Association', 42)");
+            var liquibase = new SpringLiquibase();
+            liquibase.setDataSource(source);
+            liquibase.setChangeLog("classpath:db/changelog/db.changelog-master.xml");
+
+            liquibase.afterPropertiesSet();
+
+            assertThat(jdbc.queryForObject("SELECT organisateur_id FROM evenement_materiel WHERE id = 1", Long.class))
+                    .isEqualTo(42L);
+            assertThat(jdbc.queryForObject("SELECT organisateur FROM evenement_materiel WHERE id = 1", String.class))
+                    .isEqualTo("Association");
+            assertThat(jdbc.update("UPDATE evenement_materiel SET organisateur = ? WHERE id = 1", "A".repeat(511)))
+                    .isEqualTo(1);
+        } finally {
+            source.shutdown();
+        }
+    }
+
+    @Test
     void migratesExistingLoansAndAllowsLinkingThemToEvents() throws Exception {
         var source = new EmbeddedDatabaseBuilder().generateUniqueName(true)
                 .setType(EmbeddedDatabaseType.H2).build();

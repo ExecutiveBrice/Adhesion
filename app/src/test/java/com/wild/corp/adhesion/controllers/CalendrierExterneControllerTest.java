@@ -84,16 +84,19 @@ class CalendrierExterneControllerTest {
     }
 
     @Test
-    void listsActivitiesAndRoomsWithTheApiKey() throws Exception {
-        when(activiteServices.getActivitesCalendrierExterne())
-                .thenReturn(List.of(new ActiviteCalendrierResponse(5L, "Pilates", "Mardi à 18 h", null)));
-        when(salleConfigurationServices.getAll())
-                .thenReturn(List.of(new SalleConfiguration(7L, "Gymnase", "1 rue des Sports", "#4285F4")));
+    void listsOnlyActivityNamesWithTheApiKey() throws Exception {
+        when(activiteServices.getNomsDistincts()).thenReturn(List.of("Pilates", "Yoga"));
 
         mockMvc.perform(get("/externe/v1/activites").header("X-API-Key", KEY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(5))
-                .andExpect(jsonPath("$[0].nom").value("Pilates"));
+                .andExpect(content().json("[\"Pilates\", \"Yoga\"]"));
+    }
+
+    @Test
+    void listsRoomsWithTheApiKey() throws Exception {
+        when(salleConfigurationServices.getAll())
+                .thenReturn(List.of(new SalleConfiguration(7L, "Gymnase", "1 rue des Sports", "#4285F4")));
+
         mockMvc.perform(get("/externe/v1/salles").header("X-API-Key", KEY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(7))
