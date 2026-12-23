@@ -21,7 +21,7 @@
         <jackson-databind-nullable.version>0.2.12</jackson-databind-nullable.version>
         <jjwt.version>0.13.0</jjwt.version>
         <ical4j.version>4.4.0</ical4j.version>
-        <openapi-generator.version>7.26.0</openapi-generator.version>
+        <openapi-generator.version>7.28.0</openapi-generator.version>
     </properties>
 
     <dependencyManagement>
