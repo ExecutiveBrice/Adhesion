@@ -24,7 +24,7 @@ class ControllerAuthorizationArchitectureTest {
     private static final Path CONTROLLER_SOURCES = Path.of("src/main/java/com/wild/corp/adhesion/controllers");
 
     @Test
-    void everyControllerEndpointIsPubliclyDocumentedOrProtectedByMethodSecurity() throws IOException {
+    void everyControllerEndpointHasAnExplicitAccessRule() throws IOException {
         List<String> unsecuredEndpoints = new ArrayList<>();
 
         try (var files = Files.list(CONTROLLER_SOURCES)) {
@@ -36,7 +36,7 @@ class ControllerAuthorizationArchitectureTest {
         }
 
         assertThat(unsecuredEndpoints)
-                .as("Chaque endpoint doit être annoté @PreAuthorize ou présent dans PublicApiEndpoints")
+                .as("Chaque endpoint doit être public, protégé par clé d'API ou annoté @PreAuthorize")
                 .isEmpty();
     }
 
@@ -55,7 +55,9 @@ class ControllerAuthorizationArchitectureTest {
                 for (String classPath : classPaths) {
                     for (String methodPath : paths(mapping)) {
                         String endpoint = join(classPath, methodPath);
-                        if (!protectedByMethodSecurity && !PublicApiEndpoints.isPublic(httpMethod, endpoint)) {
+                        boolean protectedByApiKey = HttpMethod.GET.equals(httpMethod)
+                                && CalendrierApiKeyAuthorization.PATHS.contains(endpoint);
+                        if (!protectedByMethodSecurity && !protectedByApiKey && !PublicApiEndpoints.isPublic(httpMethod, endpoint)) {
                             unsecuredEndpoints.add(httpMethod + " " + endpoint + " -> " + controller.getSimpleName() + "#" + method.getName());
                         }
                     }
@@ -74,7 +76,7 @@ class ControllerAuthorizationArchitectureTest {
     }
 
     private String join(String base, String child) {
-        String path = (base + "/" + child).replaceAll("/{2,}", "/");
+        String path = (child.isEmpty() ? base : base + "/" + child).replaceAll("/{2,}", "/");
         return path.startsWith("/") ? path : "/" + path;
     }
 

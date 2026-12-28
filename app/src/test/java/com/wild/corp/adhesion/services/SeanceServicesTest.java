@@ -73,6 +73,42 @@ class SeanceServicesTest {
     }
 
     @Test
+    void exposesTheActivityIdAndTheActualRoomOfEachExternalCalendarSession() {
+        SeanceRepository repository = mock(SeanceRepository.class);
+        Activite activite = new Activite();
+        activite.setId(5L);
+        activite.setNom("Pilates");
+        activite.setSalle(Salle.builder().id(4L).nom("Salle habituelle").build());
+
+        LocalDate date = LocalDate.of(2026, 9, 1);
+        Seance seance = new Seance();
+        seance.setActivite(activite);
+        seance.setDescriptif("Débutants");
+        seance.setDebut(date.atTime(18, 0));
+        seance.setSalle(Salle.builder().id(7L).nom("Gymnase").adresse("1 rue des Sports").couleur("#4285F4").build());
+
+        Seance sansSalle = new Seance();
+        sansSalle.setActivite(activite);
+        sansSalle.setDebut(date.atTime(19, 0));
+
+        when(repository.findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(
+                date.atStartOfDay(), date.plusDays(1).atStartOfDay())).thenReturn(List.of(seance, sansSalle));
+
+        assertThat(serviceWithRepository(repository).getCalendrierExterne(date, date)).satisfiesExactly(
+                evenement -> {
+                    assertThat(evenement.titre()).isEqualTo("Pilates – Débutants");
+                    assertThat(evenement.activite().id()).isEqualTo(5L);
+                    assertThat(evenement.activite().nom()).isEqualTo("Pilates");
+                    assertThat(evenement.salle().id()).isEqualTo(7L);
+                    assertThat(evenement.salle().nom()).isEqualTo("Gymnase");
+                },
+                evenement -> {
+                    assertThat(evenement.activite().id()).isEqualTo(5L);
+                    assertThat(evenement.salle()).isNull();
+                });
+    }
+
+    @Test
     void createsWeeklySessionsAtActivityStartAndSkipsVacationsAndPublicHolidays() {
         DatasetApi vacancesApi = mock(DatasetApi.class);
         DatasetApi joursFeriesApi = mock(DatasetApi.class);

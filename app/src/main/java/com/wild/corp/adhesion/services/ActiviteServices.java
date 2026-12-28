@@ -107,6 +107,10 @@ public class ActiviteServices {
         return activites;
     }
 
+    public List<String> getNomsDistincts() {
+        return activiteRepository.findNomsDistincts();
+    }
+
     public Page<Activite> getPage(String search, Integer tarif, Boolean complete, Boolean reinscription,
                                   Integer age, String genre, Pageable pageable) {
         Pageable activitePageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), ACTIVITE_SORT);

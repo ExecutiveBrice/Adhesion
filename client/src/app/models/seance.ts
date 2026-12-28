@@ -67,3 +67,13 @@ export interface CalendrierGoogle {
   evenements: EvenementGoogleAgenda[];
   erreurs: string[];
 }
+
+export interface ReservationSalleCalendrier {
+  id: number;
+  titre: string;
+  lieu: string;
+  adresseSalle: string;
+  couleurSalle: string;
+  debut: string;
+  fin: string;
+}

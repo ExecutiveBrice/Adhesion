@@ -19,6 +19,9 @@ public interface ActiviteRepository extends JpaRepository<Activite, Long>, JpaSp
 
     boolean existsByNom(String nom);
 
+    @Query("select distinct a.nom from Activite a where a.nom is not null and trim(a.nom) <> '' order by a.nom")
+    List<String> findNomsDistincts();
+
     // Sérialise les écritures qui peuvent créer les mêmes fiches de présence.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Activite a where a.id = :id")

@@ -129,8 +129,14 @@ describe('Navigation du bandeau', () => {
     await router.navigateByUrl('/seances');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).not.toBeNull();
-    expect(fixture.componentInstance.showLogistique).toBeTrue();
     expect(fixture.componentInstance.showAdmin).toBeFalse();
+  });
+
+  it('affiche le lien Matériel pour un référent de section', async () => {
+    storage.getUser.and.returnValue({ username: 'referent@example.org', roles: ['ROLE_REFERENT'] });
+    await router.navigateByUrl('/seances');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).not.toBeNull();
   });
 });
 

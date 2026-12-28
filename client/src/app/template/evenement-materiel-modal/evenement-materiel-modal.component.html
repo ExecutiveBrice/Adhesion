@@ -1,0 +1,131 @@
+<div class="modal-header">
+  <h2 id="evenement-materiel-title" class="modal-title h5">Créer un événement</h2>
+  <button type="button" class="btn-close" aria-label="Fermer" [disabled]="enregistrement" (click)="activeModal.dismiss()"></button>
+</div>
+
+<div class="modal-body" [attr.aria-busy]="chargement || enregistrement">
+  @if (erreur) { <p class="alert alert-danger" role="alert">{{erreur}}</p> }
+
+  @if (!etapeMateriel) {
+    <fieldset class="d-grid gap-3" [disabled]="chargement">
+      <legend class="h6">Informations de l’événement</legend>
+      <div>
+        <label for="evenement-nom" class="form-label">Nom</label>
+        <input id="evenement-nom" class="form-control" [(ngModel)]="nom" maxlength="150" required ngbAutofocus>
+      </div>
+      <div>
+        <label for="evenement-description" class="form-label">Description</label>
+        <textarea id="evenement-description" class="form-control" [(ngModel)]="description" rows="3" maxlength="2000"></textarea>
+      </div>
+      <div>
+        <label for="evenement-organisateur" class="form-label">Organisateur</label>
+        <app-adherent-search-dropdown dropdownId="evenement-organisateur" [adherents]="organisateurs"
+          [libelle]="chargementOrganisateurs ? 'Chargement des organisateurs…' : (organisateurSelectionne?.nom ?? 'Sélectionner un organisateur')"
+          [disabled]="chargementOrganisateurs || erreurOrganisateurs || !organisateurs.length"
+          (selection)="organisateurId = $event.id"></app-adherent-search-dropdown>
+        @if (erreurOrganisateurs) {
+          <p class="form-text mb-0" role="status">Impossible de charger les organisateurs.
+            <button type="button" class="btn btn-link btn-sm p-0" (click)="chargerOrganisateurs()">Réessayer</button>
+          </p>
+        } @else if (!chargementOrganisateurs && !organisateurs.length) {
+          <p class="form-text mb-0" role="status">Aucun adhérent autorisé à organiser un événement.</p>
+        }
+      </div>
+      <div>
+        <label for="evenement-salle" class="form-label">Salle</label>
+        <select id="evenement-salle" class="form-select" [(ngModel)]="salleId"
+          [disabled]="chargementSalles || erreurSalles">
+          <option [ngValue]="null">{{chargementSalles ? 'Chargement des salles…' : 'Aucune salle'}}</option>
+          @for (salle of salles; track salle.id) {
+            <option [ngValue]="salle.id">{{salle.nom}} — {{salle.adresse}}</option>
+          }
+        </select>
+        @if (erreurSalles) {
+          <p class="form-text mb-0" role="status">Impossible de charger les salles.
+            <button type="button" class="btn btn-link btn-sm p-0" (click)="chargerSalles()">Réessayer</button>
+          </p>
+        }
+      </div>
+      <div class="row g-2">
+        <div class="col-7">
+          <label for="evenement-debut" class="form-label">Date de début</label>
+          <input id="evenement-debut" type="date" class="form-control" [(ngModel)]="dateDebut"
+            (ngModelChange)="dateFin = !dateFin || dateFin < $event ? $event : dateFin" required>
+        </div>
+        <div class="col-5">
+          <label for="evenement-heure-debut" class="form-label">Heure de début</label>
+          <select id="evenement-heure-debut" class="form-select" [(ngModel)]="heureDebut">
+            @for (heure of horaires; track heure) { <option [value]="heure">{{heure}}</option> }
+          </select>
+        </div>
+        <div class="col-7">
+          <label for="evenement-fin" class="form-label">Date de fin</label>
+          <input id="evenement-fin" type="date" class="form-control" [(ngModel)]="dateFin" [attr.min]="dateDebut || null" required>
+        </div>
+        <div class="col-5">
+          <label for="evenement-heure-fin" class="form-label">Heure de fin</label>
+          <select id="evenement-heure-fin" class="form-select" [(ngModel)]="heureFin">
+            @for (heure of horaires; track heure) { <option [value]="heure">{{heure}}</option> }
+          </select>
+        </div>
+      </div>
+      <p class="form-text mb-0">Les horaires sont en heure de Paris.</p>
+      @if (dateDebut && dateFin && fin <= debut) {
+        <p class="text-danger mb-0" role="status">La fin doit être postérieure au début.</p>
+      }
+    </fieldset>
+  } @else {
+    @if (salleSelectionnee; as salle) {
+      <p class="mb-3">Salle à réserver <strong>{{salle.nom}}</strong></p>
+    }
+    <fieldset [disabled]="enregistrement || chargement || disponibilitesObsoletes">
+      <legend class="h6">Matériel pour ce créneau</legend>
+      @if (materielsEnConflit; as references) {
+        <div class="alert alert-warning" role="status">
+          La quantité demandée dépasse le stock disponible pour {{references}}. Vous pouvez créer l’événement et en discuter avec les organisateurs concernés.
+        </div>
+      }
+      @if (materiels.length) {
+        <p class="form-text">Indiquez les quantités à réserver. Laissez à zéro le matériel dont vous n’avez pas besoin.</p>
+        <ul class="list-group">
+          @for (materiel of materiels; track materiel.id) {
+            <li class="list-group-item d-flex gap-3 align-items-center justify-content-between">
+              <label [for]="'evenement-materiel-' + materiel.id" class="text-break">
+                <strong>{{materiel.nom}}</strong>
+                @if (enConflit(materiel) || materiel.quantiteDisponible === 0) {
+                  <fa-icon [icon]="faTriangleExclamation" class="ms-2 text-warning" aria-hidden="true"></fa-icon>
+                }
+                @if (enConflit(materiel)) { <span class="ms-1 small">Quantité en conflit</span> }
+                <span class="d-block text-body-secondary small">{{materiel.zonage}} · {{materiel.quantiteDisponible}} disponible(s)</span>
+              </label>
+              <input [id]="'evenement-materiel-' + materiel.id" type="number" class="form-control w-auto"
+                style="max-width: 6rem" [(ngModel)]="quantites[materiel.id]" min="0" [max]="quantiteMax" step="1">
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="mb-0">Aucun matériel n’est référencé.</p>
+      }
+    </fieldset>
+  }
+</div>
+
+<div class="modal-footer">
+  @if (!etapeMateriel) {
+    <button type="button" class="btn btn-outline-secondary" (click)="activeModal.dismiss()">Annuler</button>
+    <button type="button" class="btn btn-primary" [disabled]="!informationsValides || chargement" (click)="choisirMateriel()">
+      {{chargement ? 'Chargement…' : 'Suivant'}}
+    </button>
+  } @else {
+    <button type="button" class="btn btn-outline-secondary" [disabled]="enregistrement || chargement" (click)="precedent()">Précédent</button>
+    @if (disponibilitesObsoletes) {
+      <button type="button" class="btn btn-primary" [disabled]="chargement" (click)="choisirMateriel()">
+        {{chargement ? 'Chargement…' : 'Actualiser les disponibilités'}}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary" [disabled]="!selectionValide || enregistrement" (click)="creerEvenement()">
+        {{enregistrement ? 'Création…' : 'Créer et réserver'}}
+      </button>
+    }
+  }
+</div>

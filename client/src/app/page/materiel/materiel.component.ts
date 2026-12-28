@@ -3,8 +3,9 @@ import { ChangeDetectorRef, Component, ElementRef, inject, OnInit, viewChild } f
 import { FormsModule } from '@angular/forms';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faSliders, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { forkJoin } from 'rxjs';
+import { peutCreerEvenementMateriel } from '../../_helpers/materiel.guard';
 import { MaterielService } from '../../_services/materiel.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
 import { registerApiViewRefresh } from '../../_services/api-render.service';
@@ -12,7 +13,7 @@ import { StatutEmpruntService } from '../../_services/statut-emprunt.service';
 import { ToastService } from '../../_services/toast.service';
 import { EmpruntCalendrierMateriel, EmpruntMateriel, Materiel, Zonage } from '../../models/materiel';
 import { MaterielModalComponent } from '../../template/materiel-modal/materiel-modal.component';
-import { CreationEmpruntMateriel, EmpruntMaterielModalComponent } from '../../template/emprunt-materiel-modal/emprunt-materiel-modal.component';
+import { EvenementMaterielModalComponent } from '../../template/evenement-materiel-modal/evenement-materiel-modal.component';
 import { HistoriqueMaterielModalComponent, OperationReservation } from '../../template/historique-materiel-modal/historique-materiel-modal.component';
 import { ModificationMateriel, ModifierMaterielModalComponent } from '../../template/modifier-materiel-modal/modifier-materiel-modal.component';
 import { HorsServiceMaterielModalComponent } from '../../template/hors-service-materiel-modal/hors-service-materiel-modal.component';
@@ -37,7 +38,10 @@ export class MaterielComponent implements OnInit {
   readonly statutEmprunt = inject(StatutEmpruntService);
   readonly gestionMateriel = this.utilisateur.roles?.includes('ROLE_LOGISTIQUE') ?? false;
   readonly peutGererEmpruntsEtHorsService = this.utilisateur.roles?.some(role => role === 'ROLE_ADMIN' || role === 'ROLE_MEMBRECA') ?? false;
+  readonly peutConsulterHistorique = this.peutGererEmpruntsEtHorsService || this.gestionMateriel;
+  readonly peutCreerEvenement = peutCreerEvenementMateriel(this.utilisateur.roles ?? []);
   readonly faSliders = faSliders;
+  readonly faTriangleExclamation = faTriangleExclamation;
   materiels: Materiel[] = [];
   zonages: Zonage[] = [];
   chargement = true;
@@ -64,6 +68,14 @@ export class MaterielComponent implements OnInit {
         this.erreur = 'Le matériel n’a pas pu être chargé. Réessayez.';
       }
     });
+  }
+
+  get conflitsMateriel(): boolean {
+    return this.materiels.some(materiel => this.enConflit(materiel));
+  }
+
+  enConflit(materiel: Materiel): boolean {
+    return materiel.emprunts?.some(emprunt => emprunt.conflit) ?? false;
   }
 
   get materielsFiltres(): Materiel[] {
@@ -97,38 +109,42 @@ export class MaterielComponent implements OnInit {
       this.statutEmprunt.statut(emprunt) === 'En cours' && this.statutEmprunt.peutGerer(emprunt, this.utilisateur));
   }
 
-  emprunter(materiel: Materiel): void {
-    if (!this.peutGererEmpruntsEtHorsService || this.actionEnCours !== null) return;
-    this.ouvrirOperation(materiel, false);
+  creerEvenement(): void {
+    if (!this.peutCreerEvenement || this.actionEnCours !== null) return;
+    this.actionEnCours = 0;
+    const reference = this.modal.open(EvenementMaterielModalComponent, {
+      centered: true, backdrop: 'static', size: 'lg', scrollable: true, ariaLabelledBy: 'evenement-materiel-title',
+      beforeDismiss: () => !reference.componentInstance.enregistrement
+    });
+    reference.result.then((materiels: Materiel[]) => {
+      const modifications = new Map(materiels.map(materiel => [materiel.id, materiel]));
+      this.materiels = this.materiels.map(materiel => modifications.get(materiel.id) ?? materiel);
+      this.actionEnCours = null;
+      this.erreur = '';
+      this.toast.success(materiels.length ? 'Événement créé et matériel réservé.' : 'Événement créé et salle réservée.', 'Matériel');
+      this.changeDetector.markForCheck();
+    }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
   }
 
   restituer(materiel: Pick<Materiel, 'id' | 'nom' | 'emprunts'>): void {
     if (!this.peutRestituer(materiel) || this.actionEnCours !== null) return;
-    this.ouvrirOperation(materiel, true);
-  }
-
-  private ouvrirOperation(materiel: Pick<Materiel, 'id' | 'nom' | 'emprunts'>, retour: boolean): void {
     this.actionEnCours = materiel.id;
-    const reference = this.modal.open(retour ? RetourMaterielModalComponent : EmpruntMaterielModalComponent, {
-      centered: true, backdrop: 'static', ariaLabelledBy: retour ? 'retour-materiel-title' : 'emprunt-materiel-title',
-      size: retour ? undefined : 'lg', scrollable: true,
+    const reference = this.modal.open(RetourMaterielModalComponent, {
+      centered: true, backdrop: 'static', ariaLabelledBy: 'retour-materiel-title', scrollable: true,
       beforeDismiss: () => !reference.componentInstance.enregistrement
     });
     reference.componentInstance.materiel = materiel;
-    reference.result.then((resultat: Materiel | CreationEmpruntMateriel) => {
-      const materielModifie = 'materiel' in resultat ? resultat.materiel : resultat;
-      this.materiels = this.materiels.map(item => item.id === materielModifie.id ? materielModifie : item);
+    reference.result.then((resultat: Materiel) => {
+      this.materiels = this.materiels.map(item => item.id === resultat.id ? resultat : item);
       this.actionEnCours = null;
-      const message = retour ? 'Retour enregistré.' : 'reservation' in resultat && resultat.reservation
-        ? 'Réservation enregistrée.' : 'Emprunt enregistré.';
-      this.toast.success(message, 'Matériel');
+      this.toast.success('Retour enregistré.', 'Matériel');
       this.erreur = '';
       this.changeDetector.markForCheck();
     }, () => { this.actionEnCours = null; this.changeDetector.markForCheck(); });
   }
 
   historique(materiel: Pick<Materiel, 'id' | 'nom'>, reservation?: EmpruntMateriel): void {
-    if (this.actionEnCours !== null) return;
+    if (!this.peutConsulterHistorique || this.actionEnCours !== null) return;
     this.actionEnCours = materiel.id;
     const reference = this.modal.open(HistoriqueMaterielModalComponent, {
       centered: true, scrollable: true, ariaLabelledBy: 'historique-materiel-title',

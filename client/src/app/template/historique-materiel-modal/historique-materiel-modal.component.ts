@@ -1,4 +1,6 @@
 import { Component, inject, Input, OnInit } from '@angular/core';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { DatePipe } from '@angular/common';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { EmpruntMateriel, Materiel } from '../../models/materiel';
@@ -14,11 +16,12 @@ export interface OperationReservation {
 
 @Component({
   selector: 'app-historique-materiel-modal',
-  imports: [DatePipe],
+  imports: [DatePipe, FaIconComponent],
   templateUrl: './historique-materiel-modal.component.html',
   styles: ['dd, h3 { overflow-wrap: anywhere; }']
 })
 export class HistoriqueMaterielModalComponent implements OnInit {
+  readonly faTriangleExclamation = faTriangleExclamation;
   private readonly apiViewRefresh = registerApiViewRefresh();
   readonly activeModal = inject(NgbActiveModal);
   readonly statutEmprunt = inject(StatutEmpruntService);

@@ -5,6 +5,7 @@ import com.wild.corp.adhesion.models.User;
 import com.wild.corp.adhesion.models.resources.*;
 import com.wild.corp.adhesion.services.ActiviteServices;
 import com.wild.corp.adhesion.services.GoogleAgendaServices;
+import com.wild.corp.adhesion.services.MaterielServices;
 import com.wild.corp.adhesion.services.SeanceServices;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -39,6 +40,8 @@ ActiviteServices activiteServices;
 	SeanceServices seanceServices;
 	@Autowired
 	GoogleAgendaServices googleAgendaServices;
+	@Autowired
+	MaterielServices materielServices;
 	@GetMapping("/all")
 	@PreAuthorize("hasRole('USER')")
 	public ResponseEntity<?> getAll() {
@@ -86,6 +89,13 @@ ActiviteServices activiteServices;
 		return ResponseEntity.ok(adherentId == null
 				? seanceServices.getCalendrier(dateDebut, dateFin, tribuUuid)
 				: seanceServices.getCalendrierForAdherent(dateDebut, dateFin, adherentId));
+	}
+
+	@GetMapping("/calendrier/reservations-salles")
+	public List<ReservationSalleCalendrierResponse> getReservationsSalle(
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin) {
+		return materielServices.getReservationsSalle(dateDebut, dateFin);
 	}
 
 	@ApiResponses(value = {

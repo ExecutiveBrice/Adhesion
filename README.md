@@ -2,7 +2,7 @@ http://localhost:8000/swagger-ui/index.html
 
 ## Docker et migrations Liquibase
 
-Compose active Liquibase au démarrage de `app_adhesion`, après que PostgreSQL est prêt. Le changelog `db/changelog/db.changelog-shop.xml` et ses fichiers inclus sont embarqués dans le JAR depuis `app/src/main/resources/db/changelog` ; aucun volume supplémentaire n'est nécessaire.
+Compose active Liquibase au démarrage de `app_adhesion`, après que PostgreSQL est prêt. Le changelog `db/changelog/db.changelog-master.xml` et ses fichiers inclus sont embarqués dans le JAR depuis `app/src/main/resources/db/changelog`. Aucun volume supplémentaire n’est nécessaire.
 
 Après une modification des migrations, reconstruire le JAR puis l'image Docker depuis la racine du dépôt :
 
@@ -14,6 +14,8 @@ docker compose up -d --build
 Liquibase applique les migrations manquantes sur la base configurée pour l'application. La configuration locale conserve cette activation avec `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`.
 
 ## Connexion et CORS en production
+
+Les conteneurs Adhesion rejoignent le réseau Docker externe `traefik_web`, auquel Traefik doit déjà être connecté. La surcharge `docker-compose.local.yml` laisse Compose créer un réseau propre au projet pour le développement local.
 
 Compose transmet à l'application les origines autorisées `https://${DNS_NAME}` et `https://www.${DNS_NAME}`. `DNS_NAME` doit contenir uniquement le nom de domaine (par exemple `association.fr`, sans protocole ni chemin).
 
@@ -32,6 +34,29 @@ docker compose up -d --no-deps --force-recreate app_adhesion
 ```
 
 Un simple `docker compose restart` ne recharge pas les variables d'environnement. Une réponse `403 Invalid CORS request` à la connexion peut indiquer que l'origine du navigateur manque dans cette liste ; la vérification CORS intervient avant l'authentification.
+
+## API externe du calendrier des séances
+
+Les trois routes renvoient des tableaux JSON.
+
+- `GET /externe/v1/seances` renvoie les séances avec leur titre, leurs horaires locaux, leur état et leur commentaire. Les paramètres `dateDebut` et `dateFin` sont obligatoires, au format `AAAA-MM-JJ`. Les deux dates sont incluses et l’écart maximal est de 370 jours.
+- `GET /externe/v1/activites` renvoie les noms d’activités triés, sans doublons ni noms vides, par exemple `["Pilates", "Yoga"]`.
+- `GET /externe/v1/salles` liste les salles avec les champs `id`, `nom`, `adresse` et `couleur`.
+
+Chaque séance contient un objet `activite` avec les champs `id`, `nom`, `horaire` et `lien`, ainsi qu’un objet `salle` au même format que la liste des salles. Utiliser `activite.nom` pour regrouper les séances qui partagent un nom et `salle.id` pour filtrer par salle. Le champ `salle` vaut `null` si aucune salle n’a été affectée à la séance.
+
+Dans [Swagger UI](http://localhost:8000/swagger-ui/index.html), sélectionner **Calendrier externe**, ouvrir une route et cliquer sur **Try it out**. Saisir la clé de test dans `X-API-Key`, puis cliquer sur **Execute**. Pour réutiliser la même clé sur les trois routes, la saisir dans **Authorize** et laisser le champ `X-API-Key` vide. Pour tester une autre clé dans le champ, retirer d’abord la clé saisie dans **Authorize**.
+
+La [spécification OpenAPI du calendrier](http://localhost:8000/v3/api-docs/calendrier-externe) est disponible au format JSON. En production, ces chemins sont préfixés par `/adhesion/api`.
+
+Définir `ADHESION_CALENDRIER_API_KEY` dans l’environnement de l’application ou dans le fichier `.env` du serveur avec Docker Compose, puis recréer le conteneur `app_adhesion`. Générer une clé aléatoire avec `openssl rand -hex 32` et la conserver côté serveur. Les appels HTTPS présentent la clé dans l’en-tête `X-API-Key`.
+
+```sh
+curl --header "X-API-Key: ${ADHESION_CALENDRIER_API_KEY}" \
+  'https://association.fr/adhesion/api/externe/v1/seances?dateDebut=2026-09-01&dateFin=2026-09-30'
+```
+
+L’API répond `401` si la clé est absente, invalide ou si la variable est vide. Une période invalide renvoie `400` et une période sans séances renvoie `200` avec `[]`.
 
 ## Journalisation des paramètres au démarrage
 

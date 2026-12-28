@@ -11,6 +11,7 @@ import { ToastCountdownDirective } from './_directives/toast-countdown.directive
 import { PwaService } from './_services/pwa.service';
 import { AuthService } from './_services/auth.service';
 import { LoginPageService } from './_services/login-page.service';
+import { peutCreerEvenementMateriel } from './_helpers/materiel.guard';
 import { catchError, EMPTY, filter, Subscription } from 'rxjs';
 import { ShopCartLinkComponent } from './shop/components/shop-cart-link.component';
 import { ShopApiService } from './shop/services/shop-api.service';
@@ -82,7 +83,7 @@ export class AppComponent {
   showAdmin = false;
   showBureau = false;
   showMembreCA = false;
-  showLogistique = false;
+  showMateriel = false;
   showResponsableBoutique = false;
   showSecretaire = false;
   showProf=false;
@@ -139,7 +140,7 @@ export class AppComponent {
     this.showAdmin = this.roles.includes('ROLE_ADMIN');
     this.showBureau = this.roles.includes('ROLE_BUREAU');
     this.showMembreCA = this.roles.includes('ROLE_MEMBRECA');
-    this.showLogistique = this.roles.includes('ROLE_LOGISTIQUE');
+    this.showMateriel = peutCreerEvenementMateriel(this.roles);
     this.showResponsableBoutique = this.roles.includes('ROLE_RESPONSABLE_BOUTIQUE');
     this.showSecretaire = this.roles.includes('ROLE_SECRETAIRE');
     this.showProf = this.roles.includes('ROLE_ENCADRANT');

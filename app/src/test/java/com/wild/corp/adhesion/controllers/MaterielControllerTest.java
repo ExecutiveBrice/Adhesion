@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ContextConfiguration(classes = {MaterielController.class, MaterielControllerTest.SecurityTestConfiguration.class})
 class MaterielControllerTest {
     @Autowired private MockMvc mvc;
-    @MockitoBean private MaterielServices service;
+    @MockitoBean(name = "materielServices") private MaterielServices service;
 
     @Test
     void calendarUsesIsoDatesAndTheSameReadPermissionsAsMaterial() throws Exception {
@@ -60,26 +60,45 @@ class MaterielControllerTest {
     @Test
     void anonymousAndOrdinaryMembersCannotAccessMaterialOrZones() throws Exception {
         mvc.perform(get("/materiel")).andExpect(status().isUnauthorized());
-        for (String role : new String[] {"USER", "BUREAU", "SECRETAIRE", "ENCADRANT", "COMPTABLE"}) {
+        for (String role : new String[] {"USER", "BUREAU", "ENCADRANT", "COMPTABLE"}) {
             mvc.perform(get("/materiel").with(user("member").roles(role))).andExpect(status().isForbidden());
             mvc.perform(get("/materiel/zonages").with(user("member").roles(role))).andExpect(status().isForbidden());
-            mvc.perform(post("/materiel/2/emprunt").with(user("member").roles(role))).andExpect(status().isForbidden());
+            mvc.perform(get("/materiel/evenements/organisateurs").with(user("member").roles(role)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/materiel/evenements").contentType(MediaType.APPLICATION_JSON)
+                    .content("{}").with(user("member").roles(role))).andExpect(status().isForbidden());
             mvc.perform(post("/materiel/2/retour").with(user("member").roles(role))).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(service);
+        verify(service, never()).getAll();
+        verify(service, never()).getZonages();
+        verify(service, never()).getOrganisateursEvenement();
+        verify(service, never()).creerEvenement(any(), any());
     }
 
     @Test
-    void borrowingUsesTheAuthenticatedActorAndRole() throws Exception {
-        for (String role : new String[] {"MEMBRECA", "ADMIN"}) {
+    void eventCreationUsesTheAuthenticatedActorAndLocalTimes() throws Exception {
+        when(service.estOrganisateurAutorise("connected")).thenReturn(true);
+        for (String role : new String[] {"MEMBRECA", "ADMIN", "SECRETAIRE", "LOGISTIQUE", "REFERENT"}) {
             mvc.perform(get("/materiel").with(user("connected").roles(role))).andExpect(status().isOk());
             mvc.perform(get("/materiel/zonages").with(user("connected").roles(role))).andExpect(status().isOk());
-            mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"username\":\"someone-else\"}")
+            mvc.perform(get("/materiel/calendrier").param("debut", "2026-03-29").param("fin", "2026-03-29")
                     .with(user("connected").roles(role))).andExpect(status().isOk());
+            mvc.perform(get("/materiel/disponibilites").param("debut", "2026-03-29T11:30").param("fin", "2026-03-29T12:00")
+                    .with(user("connected").roles(role))).andExpect(status().isOk());
+            mvc.perform(get("/materiel/evenements/organisateurs").with(user("connected").roles(role)))
+                    .andExpect(status().isOk());
+            mvc.perform(post("/materiel/evenements").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"nom":"Projection","organisateurId":7,"debut":"2026-03-29T11:30",
+                             "fin":"2026-03-29T12:00","materiels":[{"materielId":2,"quantite":3}],"salleId":5,"username":"other"}
+                            """)
+                    .with(user("connected").roles(role))).andExpect(status().isCreated());
         }
-        verify(service).emprunter(2L, "connected", null, false, 1, null, null);
-        verify(service).emprunter(2L, "connected", null, true, 1, null, null);
+        verify(service, times(5)).creerEvenement(new EvenementMaterielRequest("Projection", null, 7L,
+                java.time.LocalDateTime.parse("2026-03-29T11:30"), java.time.LocalDateTime.parse("2026-03-29T12:00"),
+                java.util.List.of(new EvenementMaterielRequest.Reservation(2L, 3)), 5L), "connected");
+        mvc.perform(post("/materiel/2/emprunt").with(user("connected").roles("MEMBRECA")))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -104,15 +123,19 @@ class MaterielControllerTest {
     void returnsUseAuthenticatedIdentityAndServerGrantedAdminRole() throws Exception {
         mvc.perform(post("/materiel/2/retour").with(user("ca").roles("MEMBRECA"))).andExpect(status().isOk());
         mvc.perform(post("/materiel/2/retour").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
+        mvc.perform(post("/materiel/2/retour").with(user("secretaire").roles("SECRETAIRE"))).andExpect(status().isForbidden());
+        mvc.perform(get("/materiel/2/historique").with(user("secretaire").roles("SECRETAIRE"))).andExpect(status().isForbidden());
         verify(service).restituer(2L, "ca", false, null);
         verify(service).restituer(2L, "admin", true, null);
     }
 
     @Test
     void conflictIncludesAUsefulMessageForTheUi() throws Exception {
-        when(service.emprunter(2L, "ca", null, false, 1, null, null))
+        when(service.estOrganisateurAutorise("ca")).thenReturn(true);
+        when(service.creerEvenement(any(), eq("ca")))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ce matériel est déjà emprunté"));
-        mvc.perform(post("/materiel/2/emprunt").with(user("ca").roles("MEMBRECA")))
+        mvc.perform(post("/materiel/evenements").contentType(MediaType.APPLICATION_JSON)
+                .content("{}").with(user("ca").roles("MEMBRECA")))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("Ce matériel est déjà emprunté"));
     }
 
@@ -132,50 +155,18 @@ class MaterielControllerTest {
         mvc.perform(patch("/materiel/2/hors-service").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"horsService\":true,\"commentaire\":\"Lampe cassée\"}").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk());
-        mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"emprunteurId\":4}").with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk());
         verify(service).getHistorique(2L);
         verify(service).getMembresCA();
         verify(service).updateHorsService(2L, new HorsServiceRequest(true, "Lampe cassée"), "ca");
         verify(service).updateHorsService(2L, new HorsServiceRequest(true, "Lampe cassée"), "admin");
-        verify(service).emprunter(2L, "admin", 4L, true, 1, null, null);
     }
 
     @Test
     void quantitiesAndSelectedLoanAreForwardedToTheService() throws Exception {
-        mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"quantite\":3}").with(user("ca").roles("MEMBRECA")))
-                .andExpect(status().isOk());
-        verify(service).emprunter(2L, "ca", null, false, 3, null, null);
         mvc.perform(post("/materiel/2/retour").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"empruntId\":15,\"quantite\":2}").with(user("ca").roles("MEMBRECA")))
                 .andExpect(status().isOk());
         verify(service).restituer(2L, "ca", false, new RetourMaterielRequest(15L, 2));
-    }
-
-    @Test
-    void calendarDatesAreForwardedWithoutTimezoneConversion() throws Exception {
-        mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"quantite\":3,\"dateDebut\":\"2026-03-29\",\"dateFinPrevue\":\"2026-03-30\"}")
-                .with(user("ca").roles("MEMBRECA")))
-                .andExpect(status().isOk());
-        verify(service).emprunter(2L, "ca", null, false, 3,
-                java.time.LocalDate.of(2026, 3, 29), java.time.LocalDate.of(2026, 3, 30));
-        mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"dateDebut\":\"2026-02-30\",\"dateFinPrevue\":\"2026-03-01\"}")
-                .with(user("ca").roles("MEMBRECA")))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void selectedBorrowerCannotForgeTheAdminRole() throws Exception {
-        when(service.emprunter(2L, "ca", 4L, false, 1, null, null))
-                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul un administrateur peut choisir l’emprunteur"));
-        mvc.perform(post("/materiel/2/emprunt").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"emprunteurId\":4,\"administrateur\":true}").with(user("ca").roles("MEMBRECA")))
-                .andExpect(status().isForbidden());
-        verify(service).emprunter(2L, "ca", 4L, false, 1, null, null);
     }
 
     @Test
@@ -190,7 +181,6 @@ class MaterielControllerTest {
                 .content("{\"nom\":\"Nouveau nom\",\"zonageId\":3}").with(user("logistique").roles("LOGISTIQUE")))
                 .andExpect(status().isOk());
         mvc.perform(delete("/materiel/2").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isNoContent());
-        mvc.perform(post("/materiel/2/emprunt").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isForbidden());
         mvc.perform(post("/materiel/2/retour").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isForbidden());
         mvc.perform(patch("/materiel/2/hors-service").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"horsService\":true,\"commentaire\":\"Lampe cassée\"}").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isForbidden());
@@ -208,7 +198,6 @@ class MaterielControllerTest {
         verify(service).createZonage(new ZonageConfiguration(null, "Zone", "#123456"));
         verify(service).updateZonage(1L, new ZonageConfiguration(null, "Réserve", "#654321"));
         verify(service).deleteZonage(1L);
-        verify(service, never()).emprunter(any(), any(), any(), anyBoolean());
     }
 
     @Test

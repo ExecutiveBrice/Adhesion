@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { Activite, Adherent, AdherentLite, ActiviteNm1, ActiviteDropDown, HoraireDropDown } from '../models';
-import { CalendrierGoogle, Seance, SeanceCalendrier } from '../models/seance';
+import { CalendrierGoogle, ReservationSalleCalendrier, Seance, SeanceCalendrier } from '../models/seance';
 
 const API_URL = environment.server + '/activite/';
 
@@ -73,6 +73,12 @@ export class ActiviteService {
     let params = new HttpParams().set('dateDebut', dateDebut).set('dateFin', dateFin);
     sources.forEach(source => params = params.append('source', source));
     return this.http.get<CalendrierGoogle>(API_URL + 'calendrier/google', { params, responseType: 'json' });
+  }
+
+  getReservationsSalle(dateDebut: string, dateFin: string): Observable<ReservationSalleCalendrier[]> {
+    return this.http.get<ReservationSalleCalendrier[]>(API_URL + 'calendrier/reservations-salles', {
+      params: { dateDebut, dateFin }
+    });
   }
 
   ajouterSeances(activiteId: number, nombreSeances: number, dateDebut: string): Observable<Seance[]> {

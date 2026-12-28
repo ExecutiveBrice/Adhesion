@@ -6,10 +6,9 @@ Source : `feature/gestion-equipes`, commit
 `db3e0ca7a87e329849bea5bfd4c2f46ed28d9fe0`. Le transfert inclut les packages
 backend et frontend `shop`, leurs tests et les profils de paiement.
 
-Sur cette branche, Liquibase exécute uniquement
-`db/changelog/db.changelog-shop.xml` : création des tables boutique et de la
-séquence des commandes, puis extension du CHECK des rôles PostgreSQL.
-Les tables historiques restent gérées par Hibernate (`ddl-auto: update`).
+Le changelog principal de Liquibase inclut `db/changelog/db.changelog-shop.xml`.
+Il crée les tables boutique et la séquence des commandes, puis étend le CHECK
+des rôles PostgreSQL.
 Le rôle `ROLE_REFERENT` est conservé et `ROLE_RESPONSABLE_BOUTIQUE` devient
 attribuable depuis la fiche adhérent. La gestion boutique est réservée à ce rôle.
 

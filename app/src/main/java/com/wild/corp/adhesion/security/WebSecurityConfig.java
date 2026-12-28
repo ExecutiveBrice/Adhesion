@@ -80,17 +80,23 @@ public class WebSecurityConfig{
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource,
+            @Value("${adhesion.security.calendrier.api-key:}") String calendrierApiKey) throws Exception {
+        var calendrierAuthorization = new CalendrierApiKeyAuthorization(calendrierApiKey);
+        String[] calendrierPaths = CalendrierApiKeyAuthorization.PATHS.toArray(String[]::new);
         http.cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(csrf -> csrf.disable())
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth ->
                         auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                                .requestMatchers(HttpMethod.GET, calendrierPaths).access(calendrierAuthorization)
+                                .requestMatchers(HttpMethod.HEAD, calendrierPaths).access(calendrierAuthorization)
                                 .requestMatchers(HttpMethod.POST, "/auth/signin", "/auth/refresh", "/auth/signout", "/auth/signup", "/auth/reinitPassword", "/auth/changePassword").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/auth/confirmEmail/*").permitAll()
                                 .requestMatchers(HttpMethod.GET, "/param/agendas", "/param/salles", "/param/allText", "/param/allBoolean", "/param/isClose").permitAll()
-                                .requestMatchers(HttpMethod.GET, "/activite/calendrier", "/activite/calendrier/google").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/activite/calendrier", "/activite/calendrier/google",
+                                        "/activite/calendrier/reservations-salles").permitAll()
                                 // Catalogue et panier consultables avant la connexion requise pour commander.
                                 .requestMatchers(HttpMethod.GET, "/shop/products", "/shop/products/*").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/shop/cart/quote").permitAll()

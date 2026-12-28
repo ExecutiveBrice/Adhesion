@@ -25,7 +25,7 @@ public record SeanceCalendrierResponse(
         return new SeanceCalendrierResponse(
                 seance.getId(),
                 activite.getId(),
-                nomActivite(seance),
+                titreSeance(seance),
                 activite.getHoraire(),
                 salle != null ? salle.getNom() : null,
                 salle != null ? salle.getAdresse() : null,
@@ -38,7 +38,7 @@ public record SeanceCalendrierResponse(
         );
     }
 
-    private static String nomActivite(Seance seance) {
+    static String titreSeance(Seance seance) {
         String descriptif = seance.getActivite().getPlanificationsHebdomadaires().stream()
                 .filter(planification -> planification.getJour() != null && planification.getHoraireDebut() != null)
                 .filter(planification -> seance.getDebut() != null

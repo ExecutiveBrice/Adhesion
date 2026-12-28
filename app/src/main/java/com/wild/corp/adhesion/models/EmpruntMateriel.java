@@ -21,6 +21,10 @@ public class EmpruntMateriel {
     @JoinColumn(name = "materiel_id", nullable = false)
     private Materiel materiel;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "evenement_id")
+    private EvenementMateriel evenement;
+
     @Builder.Default
     @Column(nullable = false, columnDefinition = "integer default 1")
     private int quantite = 1;

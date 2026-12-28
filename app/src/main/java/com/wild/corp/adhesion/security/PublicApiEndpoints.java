@@ -36,7 +36,8 @@ public final class PublicApiEndpoints {
             new Endpoint(HttpMethod.GET, "/param/allBoolean", "Indicateur public d'ouverture des inscriptions"),
             new Endpoint(HttpMethod.GET, "/param/isClose", "Indicateur public de maintenance"),
             new Endpoint(HttpMethod.GET, "/activite/calendrier", "Calendrier public des activités"),
-            new Endpoint(HttpMethod.GET, "/activite/calendrier/google", "Événements des agendas publics")
+            new Endpoint(HttpMethod.GET, "/activite/calendrier/google", "Événements des agendas publics"),
+            new Endpoint(HttpMethod.GET, "/activite/calendrier/reservations-salles", "Créneaux réservés dans les salles")
     );
 
     private static final Set<EndpointKey> KEYS = ENDPOINTS.stream()
