@@ -17,6 +17,14 @@ public interface SeanceRepository extends JpaRepository<Seance, Long> {
 
     Optional<Seance> findByIdAndActivite_Id(Long id, Long activiteId);
 
+    List<Seance> findByActivite_IdAndDebutAfterAndEtatSeanceIn(
+            Long activiteId, LocalDateTime debut, List<ESeance> etats);
+
+    @Query("select distinct s.activite.id from Seance s where s.activite is not null " +
+            "and s.debut > :debut and s.etatSeance in :etats order by s.activite.id")
+    List<Long> findActivityIdsWithUpcomingSessions(@Param("debut") LocalDateTime debut,
+                                                   @Param("etats") List<ESeance> etats);
+
     List<Seance> findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(
             LocalDateTime debut, LocalDateTime fin);
 
@@ -38,15 +46,16 @@ public interface SeanceRepository extends JpaRepository<Seance, Long> {
             "or (planification is null and (pu.username = :username or ru.username = :username)))")
     Optional<Seance> findByIdAndManagerUsername(@Param("seanceId") Long seanceId, @Param("username") String username);
 
-    @Query("select distinct s from Seance s join s.activite a join a.adhesions ad join ad.adherent h join h.tribu t " +
-            "where t.uuid = :tribuUuid and ad.statutActuel not in :statutsExclus and s.debut >= :debut and s.debut < :fin order by s.debut")
+    @Query("select s from Seance s where s.debut >= :debut and s.debut < :fin and exists (" +
+            "select ad.id from Adhesion ad where (ad.activite = s.activite or ad.surClassement = s.activite) " +
+            "and ad.adherent.tribu.uuid = :tribuUuid and ad.statutActuel not in :statutsExclus) order by s.debut")
     List<Seance> findAllByTribuAndStatutNonExcluAndDebutBetweenOrderByDebut(@Param("tribuUuid") java.util.UUID tribuUuid,
             @Param("statutsExclus") List<String> statutsExclus,
             @Param("debut") LocalDateTime debut, @Param("fin") LocalDateTime fin);
 
-    @Query("select distinct s from Seance s join s.activite a join a.adhesions ad " +
-            "where ad.adherent.id = :adherentId and ad.statutActuel not in :statutsExclus " +
-            "and s.debut >= :debut and s.debut < :fin order by s.debut")
+    @Query("select s from Seance s where s.debut >= :debut and s.debut < :fin and exists (" +
+            "select ad.id from Adhesion ad where (ad.activite = s.activite or ad.surClassement = s.activite) " +
+            "and ad.adherent.id = :adherentId and ad.statutActuel not in :statutsExclus) order by s.debut")
     List<Seance> findAllByAdherentAndStatutNonExcluAndDebutBetweenOrderByDebut(
             @Param("adherentId") Long adherentId,
             @Param("statutsExclus") List<String> statutsExclus,

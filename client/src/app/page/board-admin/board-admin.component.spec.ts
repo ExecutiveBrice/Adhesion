@@ -14,6 +14,7 @@ describe('Administration', () => {
   let mail: jasmine.SpyObj<MailService>;
   let auth: jasmine.SpyObj<AuthService>;
   let storage: jasmine.SpyObj<TokenStorageService>;
+  let users: jasmine.SpyObj<UserService>;
   const progress = (running: boolean): NewsletterSyncProgress => ({
     running, total: 3, processed: running ? 1 : 3, subscribed: 1,
     resubscribed: 1, alreadySubscribed: 1, unresolved: 0, ignored: 2, error: ''
@@ -23,15 +24,35 @@ describe('Administration', () => {
     mail = jasmine.createSpyObj('MailService', ['synchronizeNewsletterContacts', 'getNewsletterContactSyncStatus']);
     auth = jasmine.createSpyObj('AuthService', ['impersonate']);
     storage = jasmine.createSpyObj('TokenStorageService', ['saveToken', 'saveUser']);
+    users = jasmine.createSpyObj('UserService', ['recalculerParticipantsSeances']);
     TestBed.configureTestingModule({ imports: [BoardAdminComponent], providers: [
       { provide: MailService, useValue: mail },
       { provide: AuthService, useValue: auth },
       { provide: TokenStorageService, useValue: storage },
-      ...[UserService, ParamService, AdherentService]
+      { provide: UserService, useValue: users },
+      ...[ParamService, AdherentService]
         .map(provide => ({ provide, useValue: {} }))
     ] });
     fixture = TestBed.createComponent(BoardAdminComponent);
     component = fixture.componentInstance;
+  });
+
+  it('confirme le recalcul des participants et empêche un deuxième déclenchement pendant la requête', () => {
+    const confirmation = spyOn(window, 'confirm').and.returnValue(false);
+    const result = new Subject<{ nombreSeances: number }>();
+    users.recalculerParticipantsSeances.and.returnValue(result);
+    component.recalculerParticipantsSeances();
+    expect(users.recalculerParticipantsSeances).not.toHaveBeenCalled();
+
+    confirmation.and.returnValue(true);
+    component.recalculerParticipantsSeances();
+    component.recalculerParticipantsSeances();
+    expect(users.recalculerParticipantsSeances).toHaveBeenCalledTimes(1);
+    expect(component.maintenanceEnCours).toBeTrue();
+    result.next({ nombreSeances: 3 });
+    result.complete();
+    expect(component.maintenanceEnCours).toBeFalse();
+    expect(component.maintenanceMessage).toContain('3 séance');
   });
 
   it('filtre les adhérents depuis le champ de recherche, sans tenir compte des accents et de la casse', fakeAsync(() => {

@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,6 +68,17 @@ class SeanceControllerTest {
 
         verify(seanceServices).getSeancesForAdherent(
                 java.time.LocalDate.of(2026, 9, 1), java.time.LocalDate.of(2026, 9, 30), 9L);
+    }
+
+    @Test
+    void allowsOnlyAdminsToRecalculateUpcomingParticipants() throws Exception {
+        when(seanceServices.recalculerParticipantsAVenir()).thenReturn(2);
+        mockMvc.perform(post("/seance/recalculer-participants").with(user("secretariat").roles("SECRETAIRE")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/seance/recalculer-participants").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombreSeances").value(2));
+        verify(seanceServices).recalculerParticipantsAVenir();
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -10,6 +10,9 @@ import com.wild.corp.adhesion.utils.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -66,8 +69,10 @@ class PresenceServicesTest {
         completedSeance.setEtatSeance(ESeance.REALISEE);
         Seance cancelledSeance = session(activite, 3L);
         cancelledSeance.setEtatSeance(ESeance.ANNULEE);
+        Seance pastSeance = session(activite, 5L);
+        pastSeance.setDebut(LocalDateTime.now(ZoneId.of("Europe/Paris")).minusDays(1));
         activite.getSeances().addAll(java.util.List.of(
-                scheduledSeance, rescheduledSeance, completedSeance, cancelledSeance));
+                scheduledSeance, rescheduledSeance, completedSeance, cancelledSeance, pastSeance));
         Adhesion adhesion = adhesion(activite, Status.VALIDEE.label);
 
         presenceServices.fillPresences(adhesion);
@@ -76,6 +81,7 @@ class PresenceServicesTest {
         assertThat(rescheduledSeance.getPresences()).singleElement();
         assertThat(completedSeance.getPresences()).isEmpty();
         assertThat(cancelledSeance.getPresences()).isEmpty();
+        assertThat(pastSeance.getPresences()).isEmpty();
     }
 
     @Test
@@ -166,6 +172,7 @@ class PresenceServicesTest {
         seance.setId(id);
         seance.setActivite(activite);
         seance.setEtatSeance(ESeance.PROGRAMMEE);
+        seance.setDebut(LocalDateTime.now(ZoneId.of("Europe/Paris")).plusDays(1));
         return seance;
     }
 }

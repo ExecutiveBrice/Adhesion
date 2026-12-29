@@ -13,12 +13,17 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Transactional
 public class PresenceServices {
 
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
+    private static final List<ESeance> ETATS_A_COMPLETER = List.of(ESeance.PROGRAMMEE, ESeance.MODIFIEE);
 
     @Autowired
     PresenceRepository presenceRepository;
@@ -31,8 +36,13 @@ public class PresenceServices {
             return;
         }
 
-        adhesion.getActivite().getSeances().stream()
+        LocalDateTime maintenant = LocalDateTime.now(PARIS);
+        Stream.of(adhesion.getActivite(), adhesion.getSurClassement())
+                .filter(Objects::nonNull)
+                .distinct()
+                .flatMap(activite -> activite.getSeances().stream())
                 .filter(this::estACompleter)
+                .filter(seance -> seance.getDebut() != null && seance.getDebut().isAfter(maintenant))
                 .forEach(seance -> addPresence(adhesion, seance));
     }
 
@@ -41,20 +51,58 @@ public class PresenceServices {
             return;
         }
 
-        seance.getActivite().getAdhesions().stream()
-                .filter(adhesion -> doitAvoirDesPresences(adhesion.getStatutActuel()))
+        participants(seance.getActivite())
                 .forEach(adhesion -> addPresence(adhesion, seance));
     }
 
-    public void supprimerPresencesAVenir(Adhesion adhesion, Long activiteConserveeId) {
+    private List<Adhesion> participants(Activite activite) {
+        return Stream.concat(activite.getAdhesions().stream(), activite.getSousClassement().stream())
+                .distinct()
+                .filter(adhesion -> doitAvoirDesPresences(adhesion.getStatutActuel()))
+                .toList();
+    }
+
+    int recalculerParticipantsAVenir(Activite activite, LocalDateTime maintenant) {
+        List<Seance> seances = seanceRepository.findByActivite_IdAndDebutAfterAndEtatSeanceIn(
+                activite.getId(), maintenant, ETATS_A_COMPLETER);
+        List<Adhesion> participants = participants(activite);
+        Set<Long> adhesionIds = participants.stream().map(Adhesion::getId).collect(Collectors.toSet());
+        for (Seance seance : seances) {
+            seance.getPresences().removeIf(presence -> {
+                if (presence.getPresence() != null || adhesionIds.contains(presence.getAdhesion().getId())) {
+                    return false;
+                }
+                presence.getAdhesion().getPresences().remove(presence);
+                return true;
+            });
+            participants.forEach(adhesion -> addPresence(adhesion, seance));
+        }
+        return seances.size();
+    }
+
+    List<Long> activitesAvecSeancesAVenir(LocalDateTime maintenant) {
+        return seanceRepository.findActivityIdsWithUpcomingSessions(maintenant, ETATS_A_COMPLETER);
+    }
+
+    public void supprimerPresencesAVenir(Adhesion adhesion) {
+        supprimerPresencesAVenir(adhesion, false);
+    }
+
+    void actualiserPresencesApresChangementActivite(Adhesion adhesion) {
+        supprimerPresencesAVenir(adhesion, true);
+        fillPresences(adhesion);
+    }
+
+    private void supprimerPresencesAVenir(Adhesion adhesion, boolean conserverPointagesEtActivitesActuelles) {
         LocalDateTime maintenant = LocalDateTime.now(PARIS);
         adhesion.getPresences().removeIf(presence -> {
             Seance seance = presence.getSeance();
             if (seance == null || seance.getDebut() == null || !seance.getDebut().isAfter(maintenant)) {
                 return false;
             }
-            if (activiteConserveeId != null && seance.getActivite() != null
-                    && activiteConserveeId.equals(seance.getActivite().getId())) {
+            if (conserverPointagesEtActivitesActuelles && (presence.getPresence() != null
+                    || (seance.getActivite() != null && (seance.getActivite().equals(adhesion.getActivite())
+                    || seance.getActivite().equals(adhesion.getSurClassement()))))) {
                 return false;
             }
 
@@ -64,7 +112,7 @@ public class PresenceServices {
     }
 
     private boolean estACompleter(Seance seance) {
-        return seance.getEtatSeance() == ESeance.PROGRAMMEE || seance.getEtatSeance() == ESeance.MODIFIEE;
+        return seance.getEtatSeance() != null && ETATS_A_COMPLETER.contains(seance.getEtatSeance());
     }
 
     static boolean doitAvoirDesPresences(String statut) {

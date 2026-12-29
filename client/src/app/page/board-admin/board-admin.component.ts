@@ -475,6 +475,28 @@ export class BoardAdminComponent implements OnInit {
   }
 
 
+  recalculerParticipantsSeances(): void {
+    if (this.maintenanceEnCours || !window.confirm(
+      'Recalculer les participants de toutes les séances à venir selon les inscriptions actuelles ? ' +
+      'Les pointages déjà saisis seront conservés.')) return;
+
+    this.maintenanceEnCours = true;
+    this.maintenanceMessage = '';
+    this.maintenanceErreur = '';
+    this.userService.recalculerParticipantsSeances().subscribe({
+      next: ({ nombreSeances }) => {
+        this.maintenanceEnCours = false;
+        this.maintenanceMessage = nombreSeances === 0
+          ? 'Aucune séance à venir à recalculer.'
+          : `Participants recalculés pour ${nombreSeances} séance(s).`;
+      },
+      error: response => {
+        this.maintenanceEnCours = false;
+        this.maintenanceErreur = response?.error?.message || 'Le recalcul des participants n’a pas pu être confirmé.';
+      }
+    });
+  }
+
   executerMaintenance(action: 'nouvelleAnnee' | 'cleanNotification' | 'cleanUserAlone' | 'rappel'): void {
     const libelles = {
       nouvelleAnnee: 'Lancer la préparation de la nouvelle année',

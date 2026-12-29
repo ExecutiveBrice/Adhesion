@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -156,6 +157,18 @@ public class SeanceServices {
                 date.atStartOfDay(),
                 List.of(ESeance.PROGRAMMEE, ESeance.MODIFIEE),
                 ESeance.REALISEE);
+    }
+
+    public int recalculerParticipantsAVenir() {
+        LocalDateTime maintenant = LocalDateTime.now(ZoneId.of("Europe/Paris"));
+        int nombreSeances = 0;
+        for (Long activiteId : presenceServices.activitesAvecSeancesAVenir(maintenant)) {
+            var activite = activiteRepository.findByIdForUpdate(activiteId);
+            if (activite.isPresent()) {
+                nombreSeances += presenceServices.recalculerParticipantsAVenir(activite.get(), maintenant);
+            }
+        }
+        return nombreSeances;
     }
 
     public Seance addFirstSeance(Activite activite, LocalDate date) {

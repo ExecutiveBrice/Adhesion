@@ -100,8 +100,10 @@ class SeanceRepositoryTest {
         activite.setJour(DayOfWeek.MONDAY);
         activite.setHoraireDebut(LocalTime.of(18, 30));
         activite.setDuree(60L);
+        LocalDate prochainLundi = LocalDate.now(ZoneId.of("Europe/Paris")).with(
+                java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY));
         Seance reportee = session(activite, ESeance.MODIFIEE);
-        reportee.setDebut(LocalDateTime.of(2026, 9, 7, 18, 30));
+        reportee.setDebut(prochainLundi.atTime(18, 30));
         Adherent adherent = new Adherent();
         Tribu tribu = new Tribu();
         entityManager.persist(tribu);
@@ -133,7 +135,7 @@ class SeanceRepositoryTest {
         assertThat(presences(reportee.getId())).extracting(presence -> presence.getAdhesion().getId())
                 .containsExactly(adhesion.getId());
 
-        List<SeanceResponse> seances = activiteServices.addSeances(activite.getId(), 1, LocalDate.of(2026, 9, 14));
+        List<SeanceResponse> seances = activiteServices.addSeances(activite.getId(), 1, prochainLundi.plusWeeks(1));
         entityManager.flush();
         entityManager.clear();
 
@@ -155,6 +157,11 @@ class SeanceRepositoryTest {
         Seance ancienneSeanceAVenir = session(ancienne, ESeance.MODIFIEE);
         ancienneSeanceAVenir.setDebut(maintenant.plusDays(1));
         Presence anciennePresenceAVenir = presence(adhesion, ancienneSeanceAVenir);
+        anciennePresenceAVenir.setPresence(null);
+        Seance autreAncienneSeance = session(ancienne, ESeance.PROGRAMMEE);
+        autreAncienneSeance.setDebut(maintenant.plusDays(2));
+        Presence pointageAnticipe = presence(adhesion, autreAncienneSeance);
+        pointageAnticipe.setPresence(false);
         Adhesion autreAdhesion = adhesion(ancienne, Status.VALIDEE);
         presence(autreAdhesion, ancienneSeanceAVenir);
         Seance programmee = session(nouvelle, ESeance.PROGRAMMEE);
@@ -175,8 +182,10 @@ class SeanceRepositoryTest {
         Adhesion rechargee = entityManager.find(Adhesion.class, adhesion.getId());
         assertThat(rechargee.getActivite().getId()).isEqualTo(nouvelle.getId());
         assertThat(rechargee.getPresences()).extracting(Presence::getSeanceId)
-                .containsExactlyInAnyOrder(historique.getId(), programmee.getId(), reportee.getId());
+                .containsExactlyInAnyOrder(historique.getId(), autreAncienneSeance.getId(),
+                        programmee.getId(), reportee.getId());
         assertThat(entityManager.find(Presence.class, presenceHistorique.getId()).getPresence()).isTrue();
+        assertThat(entityManager.find(Presence.class, pointageAnticipe.getId()).getPresence()).isFalse();
         assertThat(entityManager.find(Presence.class, presenceDestination.getId()).getPresence()).isTrue();
         assertThat(entityManager.find(Presence.class, anciennePresenceAVenir.getId())).isNull();
         assertThat(presences(ancienneSeanceAVenir.getId())).extracting(presence -> presence.getAdhesion().getId())
@@ -237,6 +246,42 @@ class SeanceRepositoryTest {
         Presence conservee = entityManager.find(Presence.class, enregistree.getId());
         assertThat(conservee.getPresence()).isTrue();
         assertThat(conservee.getPresencePrevue()).isFalse();
+    }
+
+    @Test
+    void recalculatesUpcomingParticipantsFromCurrentRegistrationsAndKeepsRecordedAttendance() {
+        LocalDateTime maintenant = LocalDateTime.now(ZoneId.of("Europe/Paris"));
+        Activite activite = activity();
+        Activite autreActivite = activity();
+        Adhesion courante = adhesion(activite, Status.VALIDEE);
+        Adhesion surclassee = adhesion(autreActivite, Status.VALIDEE);
+        surclassee.setSurClassement(activite);
+        Adhesion annulee = adhesion(activite, Status.ANNULEE);
+        Adhesion partie = adhesion(autreActivite, Status.VALIDEE);
+        Seance prochaine = session(activite, ESeance.MODIFIEE);
+        prochaine.setDebut(maintenant.plusDays(1));
+        Presence pointage = presence(annulee, prochaine);
+        pointage.setPresence(false);
+        Presence obsolete = presence(partie, prochaine);
+        obsolete.setPresence(null);
+        Seance passee = session(activite, ESeance.PROGRAMMEE);
+        passee.setDebut(maintenant.minusDays(1));
+        Seance annuleeAVenir = session(activite, ESeance.ANNULEE);
+        annuleeAVenir.setDebut(maintenant.plusDays(2));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(seanceServices.recalculerParticipantsAVenir()).isEqualTo(1);
+        assertThat(seanceServices.recalculerParticipantsAVenir()).isEqualTo(1);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(presences(prochaine.getId())).extracting(presence -> presence.getAdhesion().getId())
+                .containsExactlyInAnyOrder(courante.getId(), surclassee.getId(), annulee.getId());
+        assertThat(entityManager.find(Presence.class, pointage.getId()).getPresence()).isFalse();
+        assertThat(entityManager.find(Presence.class, obsolete.getId())).isNull();
+        assertThat(presences(passee.getId())).isEmpty();
+        assertThat(presences(annuleeAVenir.getId())).isEmpty();
     }
 
     private Activite activity() {
