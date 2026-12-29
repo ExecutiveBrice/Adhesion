@@ -81,7 +81,12 @@
       </div>
     </div>
   }
-  @if (ajoutPossible()) {
+  @if (tribuStatus() === 'loading') {
+    <div class="col-12 py-3 d-flex align-items-center gap-2" role="status">
+      <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+      <span>Chargement de la tribu…</span>
+    </div>
+  } @else if (tribuStatus() === 'loaded' && ajoutPossible()) {
     <div class="col-6 col-md-4 col-lg-2">
       <div class="cadrePermanent" (click)="addAdherent()">
         <fa-icon class="fa-lg pointer corner white" [icon]="faSquareXmark"></fa-icon>

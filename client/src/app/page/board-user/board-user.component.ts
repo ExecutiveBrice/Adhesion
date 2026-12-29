@@ -1,4 +1,4 @@
-import {Component, OnInit, inject} from '@angular/core';
+import {Component, OnInit, inject, signal} from '@angular/core';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import {
   Accord,
@@ -67,6 +67,7 @@ export class BoardUserComponent implements OnInit {
   edit?: boolean
 
   tribu: Tribu = new Tribu;
+  readonly tribuStatus = signal<'loading' | 'loaded' | 'error'>('loading');
   helloassoAlod: boolean = false;
   helloassoAlod3X: boolean = false;
 
@@ -184,34 +185,23 @@ export class BoardUserComponent implements OnInit {
   }
 
   getTribu() {
+    this.tribuStatus.set('loading');
+    const tribuRequest = this.showSecretaire && this.tribuUuid
+      ? this.tribuService.getTribuByUuid(this.tribuUuid)
+      : this.tribuService.getConnected();
 
-    if (this.showSecretaire && this.tribuUuid) {
-      this.tribuService.getTribuByUuid(this.tribuUuid).subscribe(
-        data => {
-          console.log(data)
-          this.tribu = data
-
-          this.calculRestantDu()
-        },
-        error => {
-          this.isFailed = true;
-          this.showError(error.message)
-        }
-      );
-    } else {
-      this.tribuService.getConnected().subscribe(
-        data => {
-          console.log(data)
-          this.tribu = data
-
-          this.calculRestantDu()
-        },
-        error => {
-          this.isFailed = true;
-          this.showError(error.message)
-        }
-      );
-    }
+    tribuRequest.subscribe({
+      next: (data) => {
+        this.tribu = data;
+        this.calculRestantDu();
+        this.tribuStatus.set('loaded');
+      },
+      error: (error) => {
+        this.tribuStatus.set('error');
+        this.isFailed = true;
+        this.showError(error.message);
+      }
+    });
   }
 
 // 4ec4076ae13f41a38c78f6c15e67cc96@developer.sumup.com

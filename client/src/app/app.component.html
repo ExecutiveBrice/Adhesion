@@ -132,13 +132,17 @@
                 </a>
               </li>
             }
+            @if (showBoutique()) {
+              <li class="nav-item">
+                <app-shop-cart-link link="shop" [navigation]="true"></app-shop-cart-link>
+              </li>
+              <li class="nav-item">
+                <app-shop-cart-link [navigation]="true"></app-shop-cart-link>
+              </li>
+            }
           </ul>
 
           <div class="navbar-account d-flex align-items-center gap-2">
-            @if (showBoutique()) {
-              <app-shop-cart-link link="shop" [navigation]="true"></app-shop-cart-link>
-              <app-shop-cart-link [navigation]="true"></app-shop-cart-link>
-            }
             <span class="navbar-text account-name d-none d-xxl-inline" [title]="username">{{ username }}</span>
             <button type="button" class="btn btn-outline-light" aria-label="Déconnexion" title="Déconnexion" (click)="logout()">
               <fa-icon [icon]="logoutIcon" aria-hidden="true"></fa-icon>
