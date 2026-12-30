@@ -142,12 +142,73 @@
             }
           </ul>
 
-          <div class="navbar-account d-flex align-items-center gap-2">
-            <span class="navbar-text account-name d-none d-xxl-inline" [title]="username">{{ username }}</span>
-            <button type="button" class="btn btn-outline-light" aria-label="Déconnexion" title="Déconnexion" (click)="logout()">
-              <fa-icon [icon]="logoutIcon" aria-hidden="true"></fa-icon>
-              <span class="nav-label">Déconnexion</span>
+          <div class="navbar-account" ngbDropdown placement="bottom-end"
+               (openChange)="$event && loadTribeMembers()">
+            <button type="button" class="btn btn-outline-light" id="member-selector-toggle" ngbDropdownToggle
+                    [disabled]="switchingMember()" [attr.aria-label]="'Gestion des profils : ' + memberName(activeMember())"
+                    [title]="memberName(activeMember())">
+              <span class="selected-member-avatar" aria-hidden="true">
+                <img class="member-avatar" [src]="memberAvatar(activeMember())" alt="">
+                @if (memberInitials(activeMember()); as initials) {
+                  <span class="member-initials">{{ initials }}</span>
+                }
+              </span>
+              <span class="account-name d-none d-xxl-inline">{{ memberName(activeMember()) }}</span>
             </button>
+            <div ngbDropdownMenu aria-labelledby="member-selector-toggle" class="member-menu" data-bs-theme="light">
+              <h2 class="dropdown-header fs-6">Ma tribu</h2>
+              @if (membersError()) {
+                <span class="dropdown-item-text" role="alert">Impossible de charger la tribu.</span>
+                <button type="button" ngbDropdownItem (click)="$event.stopPropagation(); loadTribeMembers()">Réessayer</button>
+              } @else if (loadingMembers() && !tribeMembers().length) {
+                <span class="dropdown-item-text" role="status">Chargement…</span>
+              } @else {
+                @for (member of tribeMembers(); track member.id) {
+                  <button type="button" ngbDropdownItem class="member-option" [class.active]="member.id === activeMember()?.id"
+                          [attr.aria-current]="member.id === activeMember()?.id ? 'true' : null"
+                          [disabled]="loadingMembers() || switchingMember() || !member.user || member.id === activeMember()?.id"
+                          (click)="selectMember(member, passwordDialog)">
+                    <img class="member-avatar" [src]="memberAvatar(member)" alt="">
+                    <span>{{ memberName(member) }}
+                      @if (member.id === activeMember()?.id) {
+                        <small class="d-block">Connecté</small>
+                      } @else if (!member.user) {
+                        <small class="d-block">Sans compte de connexion</small>
+                      } @else if (requiresPassword(member)) {
+                        <small class="d-block">Mot de passe requis</small>
+                      }
+                    </span>
+                  </button>
+                  <ng-template #passwordDialog let-modal>
+                    <form (submit)="$event.preventDefault(); switchMember(member, password.value)">
+                      <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="member-password-title">{{ memberName(member) }}</h2>
+                        <button type="button" class="btn-close" aria-label="Fermer" [disabled]="switchingMember()" (click)="modal.dismiss()"></button>
+                      </div>
+                      <div class="modal-body">
+                        <label class="form-label" for="member-password">Mot de passe du compte</label>
+                        <input #password id="member-password" type="password" class="form-control" autocomplete="current-password"
+                               required maxlength="255" [readOnly]="switchingMember()">
+                        @if (switchError()) {
+                          <p class="text-danger mt-2 mb-0" role="alert">Impossible de se connecter à ce compte. Vérifiez le mot de passe.</p>
+                        }
+                      </div>
+                      <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary" [disabled]="switchingMember()">Se connecter</button>
+                      </div>
+                    </form>
+                  </ng-template>
+                } @empty {
+                  <span class="dropdown-item-text">Aucun adhérent dans la tribu.</span>
+                }
+              }
+              <div class="dropdown-divider"></div>
+              <a ngbDropdownItem routerLink="/profil/nouveau">Ajouter un adhérent</a>
+              <a ngbDropdownItem routerLink="/profil">Mon profil</a>
+              <button type="button" ngbDropdownItem (click)="logout()">
+                <fa-icon [icon]="logoutIcon" aria-hidden="true"></fa-icon> Déconnexion
+              </button>
+            </div>
           </div>
         }
       </div>

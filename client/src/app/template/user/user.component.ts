@@ -1,8 +1,8 @@
-import { Component, DestroyRef, OnInit, inject, Input } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, Input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdherentNewsletterSubscription, MailService } from '../../_services/mail.service';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
-import { Accord, Activite, ActiviteDropDown, Adherent, Adhesion, Document, ERole, Tribu } from '../../models';
+import { Accord, Activite, ActiviteDropDown, Adherent, Adhesion, Document, ERole, Tribu, User } from '../../models';
 
 import { ActiviteService } from '../../_services/activite.service';
 import { AdherentService, AdherentUpdate } from 'src/app/_services/adherent.service';
@@ -71,7 +71,11 @@ export class UserComponent implements OnInit {
   @Input()
   tribu!: Tribu;
 
-  activeModal = inject(NgbActiveModal);
+  @Input()
+  pageMode = false;
+
+  readonly adherentCreated = output<number>();
+  activeModal = inject(NgbActiveModal, { optional: true });
   faRefresh = faRefresh;
   faClock = faClock;
   faCirclePause = faCirclePause;
@@ -118,6 +122,9 @@ export class UserComponent implements OnInit {
 
   windows_width: number = 0;
   ngOnInit(): void {
+    if (this.pageMode) {
+      this.adherent.user ??= new User();
+    }
     this.initialiserAccords();
 
     this.paramService.getAllBoolean().subscribe({
@@ -435,13 +442,20 @@ export class UserComponent implements OnInit {
       this.adherentService.update(miseAJour).subscribe(
         data => {
           this.showSuccess("L'adhérent à bien été mis à jour")
+          const nouveau = !this.adherent.id;
           this.adherent = data;
+          if (this.pageMode) {
+            this.adherent.user ??= new User();
+          }
           this.chargerNewsletter();
           this.activites = []
           this.activitesListe = []
           this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
           if (this.isRepresentant) {
-            this.activeModal.close(data)
+            this.activeModal?.close(data);
+          }
+          if (nouveau) {
+            this.adherentCreated.emit(data.id);
           }
         },
         error => {

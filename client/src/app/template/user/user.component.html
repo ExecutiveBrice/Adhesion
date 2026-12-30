@@ -1,3 +1,11 @@
+@if (pageMode) {
+  @if (adherent.completAdhesion && !adherent.edit) {
+    <button type="button" class="btn btn-outline-primary mb-3" (click)="adherentEdit(adherent)">
+      <fa-icon [icon]="faPencilSquare" aria-hidden="true"></fa-icon>
+      Modifier les informations
+    </button>
+  }
+} @else {
 <div class="modal-header">
   <div class="adherent-modal-heading">
     <h4 class="modal-title">{{adherent.prenom}} {{adherent.nom}} @if (adherent.completAdhesion) {
@@ -7,8 +15,9 @@
     </h4>
 
   </div>
-<button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss('Cross click')"></button>
+<button type="button" class="btn-close" aria-label="Close" (click)="activeModal?.dismiss('Cross click')"></button>
 </div>
+}
 <div class="modal-body ">
   <ng-template #newsletterSection>
     @if (!newsletterAvecEmailRepresentant) {
@@ -808,6 +817,8 @@
 
 
 
-<div class="modal-footer">
-  <button type="button" class="btn btn-outline-dark" (click)="activeModal.close('Close click')">Fermer</button>
-</div>
+@if (!pageMode) {
+  <div class="modal-footer">
+    <button type="button" class="btn btn-outline-dark" (click)="activeModal?.close('Close click')">Fermer</button>
+  </div>
+}

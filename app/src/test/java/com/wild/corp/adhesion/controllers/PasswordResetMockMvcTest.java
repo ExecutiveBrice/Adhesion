@@ -15,6 +15,7 @@ import com.wild.corp.adhesion.services.PasswordResetRateLimiter;
 import com.wild.corp.adhesion.services.PasswordResetService;
 import com.wild.corp.adhesion.services.PasswordResetWorker;
 import com.wild.corp.adhesion.services.PwaSessionService;
+import com.wild.corp.adhesion.services.TribuSessionService;
 import com.wild.corp.adhesion.services.SurrogateService;
 import com.wild.corp.adhesion.services.UserServices;
 import jakarta.persistence.EntityManagerFactory;
@@ -87,6 +88,9 @@ class PasswordResetMockMvcTest {
     private ConfirmationTokenRepository tokenRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @MockitoBean
+    private TribuSessionService tribuSessionService;
+
     @MockitoBean
     private EmailService emailService;
     @MockitoBean

@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, TemplateRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TokenStorageService } from './_services/token-storage.service';
 import { ParamService } from './_services/param.service';
@@ -6,6 +6,11 @@ import { ParamTransmissionService } from './_services/transmission.service';
 import { ToastService } from './_services/toast.service';
 import { registerApiViewRefresh } from './_services/api-render.service';
 import { NavigationEnd, Router, RouterLinkActive, RouterLink, RouterOutlet } from '@angular/router';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, NgbDropdownButtonItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
+import { Adherent, ERole } from './models';
+import { TribuService } from './_services/tribu.service';
+import { SessionNavigationService } from './_services/session-navigation.service';
 import { NgbToast } from '@ng-bootstrap/ng-bootstrap/toast';
 import { ToastCountdownDirective } from './_directives/toast-countdown.directive';
 import { PwaService } from './_services/pwa.service';
@@ -41,7 +46,8 @@ import {
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.css'],
-    imports: [FaIconComponent, ShopCartLinkComponent, RouterLinkActive, RouterLink, RouterOutlet, NgbToast, ToastCountdownDirective]
+    imports: [FaIconComponent, ShopCartLinkComponent, RouterLinkActive, RouterLink, RouterOutlet, NgbToast, ToastCountdownDirective,
+      NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, NgbDropdownButtonItem]
 })
 export class AppComponent {
   private readonly apiViewRefresh = registerApiViewRefresh();
@@ -73,6 +79,17 @@ export class AppComponent {
   readonly showBoutique = this.paramService.showBoutique;
   private tokenStorageService = inject(TokenStorageService);
   private authService = inject(AuthService);
+  private readonly tribuService = inject(TribuService);
+  private readonly sessionNavigation = inject(SessionNavigationService);
+  private readonly modalService = inject(NgbModal);
+  readonly tribeMembers = signal<Adherent[]>([]);
+  readonly activeMember = computed(() => this.tribeMembers().find(member => member.user?.id === this.userId));
+  readonly loadingMembers = signal(false);
+  readonly membersError = signal(false);
+  readonly switchingMember = signal(false);
+  readonly switchError = signal(false);
+  private membersSubscription?: Subscription;
+  private userId?: number;
   private readonly shopApi = inject(ShopApiService);
   private readonly destroyRef = inject(DestroyRef);
   private shopOrdersSubscription?: Subscription;
@@ -104,9 +121,14 @@ export class AppComponent {
     this.tokenStorageService.sessionChanges$
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
+        const previousUserId = this.userId;
         this.updateSession();
         if (this.isLoggedIn) {
-          window.location.reload();
+          if (previousUserId === this.userId) {
+            window.location.reload();
+          } else {
+            this.sessionNavigation.reloadMemberHome();
+          }
         } else {
           void this.router.navigate(['/login'], { replaceUrl: true });
         }
@@ -135,6 +157,16 @@ export class AppComponent {
   private updateSession(): void {
     this.isLoggedIn = !!this.tokenStorageService.getToken();
     const user = this.isLoggedIn ? this.tokenStorageService.getUser() : {};
+    if (this.userId !== user.id) {
+      this.userId = user.id;
+      this.membersSubscription?.unsubscribe();
+      this.tribeMembers.set([]);
+      this.loadingMembers.set(false);
+      this.membersError.set(false);
+      if (this.userId && !this.tokenStorageService.isTokenExpired()) {
+        this.loadTribeMembers();
+      }
+    }
     this.roles = user.roles ?? [];
 
     this.showAdmin = this.roles.includes('ROLE_ADMIN');
@@ -149,6 +181,74 @@ export class AppComponent {
     this.showComptable = this.roles.includes('ROLE_COMPTABLE');
     this.username = user.username;
     this.refreshShopOrders();
+  }
+
+  memberName(member?: Adherent): string {
+    return [member?.prenom, member?.nom].filter(Boolean).join(' ') || this.username || 'Mon compte';
+  }
+
+  memberInitials(member?: Adherent): string {
+    return [member?.prenom, member?.nom]
+      .map(name => Array.from(name?.trim() || '')[0] || '')
+      .join('').toLocaleUpperCase('fr-FR');
+  }
+
+  memberAvatar(member?: Adherent): string {
+    if (!member?.genre) return 'assets/nouveau.png';
+    const female = member.genre === 'Féminin';
+    return 'assets/' + (member.mineur ? (female ? 'fille' : 'garcon') : (female ? 'femme' : 'homme')) + '.png';
+  }
+
+  loadTribeMembers(): void {
+    if (!this.isLoggedIn || this.loadingMembers()) return;
+    this.loadingMembers.set(true);
+    this.membersError.set(false);
+    this.membersSubscription = this.tribuService.getConnected().pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: tribe => {
+        this.tribeMembers.set(tribe.adherents ?? []);
+        this.loadingMembers.set(false);
+      },
+      error: () => {
+        this.membersError.set(true);
+        this.loadingMembers.set(false);
+      }
+    });
+  }
+
+  requiresPassword(member: Adherent): boolean {
+    return member.user?.roles?.some(role => role !== ERole.ROLE_USER) ?? false;
+  }
+
+  selectMember(member: Adherent, passwordDialog: TemplateRef<unknown>): void {
+    if (this.switchingMember() || !member.user || member.id === this.activeMember()?.id) return;
+    this.switchError.set(false);
+    if (this.requiresPassword(member)) {
+      this.modalService.open(passwordDialog, {
+        centered: true,
+        ariaLabelledBy: 'member-password-title',
+        beforeDismiss: () => !this.switchingMember()
+      });
+    } else {
+      this.switchMember(member);
+    }
+  }
+
+  switchMember(member: Adherent, password?: string): void {
+    if (this.switchingMember()) return;
+    this.switchingMember.set(true);
+    this.switchError.set(false);
+    this.authService.switchMember(member.id, password).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.sessionNavigation.reloadMemberHome(),
+      error: () => {
+        this.switchingMember.set(false);
+        this.switchError.set(true);
+        if (password === undefined) {
+          this.toastService.error('Impossible de changer d’adhérent.', 'Changement d’adhérent');
+        }
+      }
+    });
   }
 
   private refreshShopOrders(): void {

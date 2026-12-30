@@ -25,6 +25,8 @@ export const routes: Routes = [
   { path: 'materiel', title: 'Matériel', canActivate: [materielGuard], loadComponent: () => import('./page/materiel/materiel.component').then((m) => m.MaterielComponent) },
   { path: 'login', title: 'Connexion', loadComponent: () => import('./page/login/login.component').then((m) => m.LoginComponent) },
   { path: 'resetPassword/:token', title: 'Réinitialisation du mot de passe', loadComponent: () => import('./page/resetPassword/resetpassword.component').then((m) => m.ResetPasswordComponent) },
+  { path: 'profil/nouveau', title: 'Ajouter un adhérent', canActivate: [shopAuthGuard], data: { nouveau: true }, loadComponent: () => import('./page/profil/profil.component').then(m => m.ProfilComponent) },
+  { path: 'profil', title: 'Mon profil', canActivate: [shopAuthGuard], loadComponent: () => import('./page/profil/profil.component').then(m => m.ProfilComponent) },
   { path: 'inscription/:tribuUuid', title: inscriptionTitle, loadComponent: () => import('./page/board-user/board-user.component').then((m) => m.BoardUserComponent) },
   { path: 'inscription', title: inscriptionTitle, loadComponent: () => import('./page/board-user/board-user.component').then((m) => m.BoardUserComponent) },
   { path: 'adhesions', title: 'Adhésions', loadComponent: () => import('./page/adhesions/adhesions.component').then((m) => m.AdhesionsComponent) },

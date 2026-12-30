@@ -5,6 +5,7 @@ import com.wild.corp.adhesion.security.jwt.AuthEntryPointJwt;
 import com.wild.corp.adhesion.security.jwt.JwtUtils;
 import com.wild.corp.adhesion.services.PasswordResetService;
 import com.wild.corp.adhesion.services.PwaSessionService;
+import com.wild.corp.adhesion.services.TribuSessionService;
 import com.wild.corp.adhesion.services.SurrogateService;
 import com.wild.corp.adhesion.services.UserDetailsService;
 import com.wild.corp.adhesion.services.UserServices;
@@ -30,6 +31,9 @@ class SignupAuthorizationMvcTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private TribuSessionService tribuSessionService;
+
+    @MockitoBean
     private UserServices userServices;
     @MockitoBean
     private UserDetailsService userDetailsService;
@@ -52,6 +56,13 @@ class SignupAuthorizationMvcTest {
                         .contentType(APPLICATION_JSON)
                         .content("{\"username\":\"new.member@example.org\",\"password\":\"secret1\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void anonymousVisitorCannotSwitchMember() throws Exception {
+        mockMvc.perform(post("/auth/switch-member").contentType(APPLICATION_JSON)
+                        .content("{\"adherentId\":42,\"rememberSession\":false}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

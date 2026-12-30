@@ -1,0 +1,14 @@
+<section class="container-xl py-3" aria-labelledby="profil-title">
+  <h1 id="profil-title" class="h3 mb-3">{{ nouveau ? 'Ajouter un adhérent' : adherent ? adherent.prenom + ' ' + adherent.nom : 'Profil adhérent' }}</h1>
+  @if (chargement) {
+    <p role="status">Chargement de votre profil…</p>
+  } @else if (erreur) {
+    <div class="alert alert-warning" role="alert">{{ erreur }}</div>
+    <button type="button" class="btn btn-outline-primary" (click)="chargerProfil()">Réessayer</button>
+  } @else if (adherent && tribu) {
+    @for (profil of [adherent]; track profil.id) {
+      <app-user [adherent]="profil" [tribu]="tribu" [isRepresentant]="false" [pageMode]="true"
+                (adherentCreated)="ouvrirAdherentCree($event)"></app-user>
+    }
+  }
+</section>

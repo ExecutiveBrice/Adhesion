@@ -1,9 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AppComponent } from './app.component';
 import { AuthService } from './_services/auth.service';
+import { TribuService } from './_services/tribu.service';
+import { SessionNavigationService } from './_services/session-navigation.service';
+import { Adherent, ERole, Tribu, User } from './models';
 import { ParamService } from './_services/param.service';
 import { ParamTransmissionService } from './_services/transmission.service';
 import { PwaService } from './_services/pwa.service';
@@ -22,6 +25,8 @@ describe('Navigation du bandeau', () => {
   let storage: jasmine.SpyObj<TokenStorageService>;
   let sessionChanges: Subject<StorageEvent>;
   let shopApi: jasmine.SpyObj<ShopApiService>;
+  let switchMember: jasmine.Spy;
+  let reloadMemberHome: jasmine.Spy;
 
   beforeEach(async () => {
     sessionChanges = new Subject();
@@ -33,6 +38,20 @@ describe('Navigation du bandeau', () => {
     storage.getUser.and.returnValue({ username: 'admin@example.org', roles: ['ROLE_ADMIN', 'ROLE_ENCADRANT'] });
     shopApi = jasmine.createSpyObj('ShopApiService', ['orders']);
     shopApi.orders.and.returnValue(of([]));
+    const account = Object.assign(new User(), { id: 1, roles: [ERole.ROLE_ADMIN, ERole.ROLE_USER] });
+    const child = Object.assign(new User(), { id: 2, roles: [ERole.ROLE_USER] });
+    const secretary = Object.assign(new User(), { id: 4, roles: [ERole.ROLE_USER, ERole.ROLE_SECRETAIRE] });
+    const tribe = Object.assign(new Tribu(), {
+      adherents: [
+        Object.assign(new Adherent(), { id: 11, prenom: 'Camille', nom: 'Martin', user: account }),
+        Object.assign(new Adherent(), { id: 12, prenom: 'Lou', nom: 'Martin', user: child }),
+        Object.assign(new Adherent(), { id: 13, prenom: 'Charlie', nom: 'Martin' }),
+        Object.assign(new Adherent(), { id: 14, prenom: 'Morgan', nom: 'Martin', user: secretary })
+      ]
+    });
+    switchMember = jasmine.createSpy('switchMember').and.returnValue(of({}));
+    reloadMemberHome = jasmine.createSpy('reloadMemberHome');
+    storage.getUser.and.returnValue({ id: 1, username: 'admin@example.org', roles: ['ROLE_ADMIN', 'ROLE_ENCADRANT'] });
     TestBed.configureTestingModule({
       imports: [AppComponent],
       providers: [
@@ -42,7 +61,9 @@ describe('Navigation du bandeau', () => {
           { path: 'seances', component: HeaderTestPage, title: 'Séances' }
         ]),
         { provide: TokenStorageService, useValue: storage },
-        { provide: AuthService, useValue: { logout: () => of(null) } },
+        { provide: AuthService, useValue: { logout: () => of(null), switchMember } },
+        { provide: TribuService, useValue: { getConnected: () => of(tribe) } },
+        { provide: SessionNavigationService, useValue: { reloadMemberHome } },
         { provide: ParamService, useValue: { isClose: () => of(false), getAllBoolean: () => of([]), showBoutique: signal(true) } },
         { provide: ParamTransmissionService, useValue: {} },
         { provide: PwaService, useValue: { canInstall: () => false, showIosInstallHint: () => false } },
@@ -73,6 +94,46 @@ describe('Navigation du bandeau', () => {
     await fixture.whenStable();
     expect(reporting.hasAttribute('aria-current')).toBeFalse();
     expect(seances.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('ouvre le menu des profils et change de membre depuis le bandeau', () => {
+    const header: HTMLElement = fixture.nativeElement.querySelector('header');
+    header.querySelector<HTMLButtonElement>('#member-selector-toggle')!.click();
+    fixture.detectChanges();
+
+    const menu = header.querySelector('.member-menu.show')!;
+    expect(menu).not.toBeNull();
+    expect(menu.querySelector('[aria-current="true"]')?.textContent).toContain('Camille');
+    expect(menu.querySelector('a[href="/profil"]')?.textContent).toContain('Mon profil');
+    expect(menu.querySelector('a[href="/profil/nouveau"]')?.textContent).toContain('Ajouter un adhérent');
+    const members = Array.from(menu.querySelectorAll<HTMLButtonElement>('.member-option'));
+    expect(members.find(button => button.textContent.includes('Charlie'))?.disabled).toBeTrue();
+
+    members.find(button => button.textContent.includes('Lou'))!.click();
+    expect(switchMember).toHaveBeenCalledOnceWith(12, undefined);
+    expect(reloadMemberHome).toHaveBeenCalledTimes(1);
+  });
+
+  it('demande le mot de passe avant de changer vers un compte du secrétariat', async () => {
+    switchMember.and.returnValue(throwError(() => new Error('Mot de passe incorrect')));
+    const header: HTMLElement = fixture.nativeElement.querySelector('header');
+    header.querySelector<HTMLButtonElement>('#member-selector-toggle')!.click();
+    fixture.detectChanges();
+
+    const members = Array.from(header.querySelectorAll<HTMLButtonElement>('.member-option'));
+    members.find(button => button.textContent.includes('Morgan'))!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const password = document.querySelector<HTMLInputElement>('#member-password')!;
+    expect(password).not.toBeNull();
+    expect(switchMember).not.toHaveBeenCalled();
+    password.value = 'mot-de-passe-de-test';
+    password.form!.requestSubmit();
+    expect(switchMember).toHaveBeenCalledOnceWith(14, 'mot-de-passe-de-test');
+    expect(reloadMemberHome).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('ngb-modal-window .btn-close')!.click();
   });
 
   it('masque Mes commandes sans historique et l’affiche après la première commande', async () => {
@@ -167,6 +228,7 @@ describe('Déconnexion depuis une page protégée', () => {
         provideRouter([]),
         { provide: TokenStorageService, useValue: storage },
         { provide: AuthService, useValue: { logout } },
+        { provide: TribuService, useValue: { getConnected: () => of(new Tribu()) } },
         { provide: ParamService, useValue: { isClose: () => of(false), getAllBoolean: () => of([]), showBoutique: signal(false) } },
         { provide: ParamTransmissionService, useValue: {} },
         { provide: PwaService, useValue: {} },

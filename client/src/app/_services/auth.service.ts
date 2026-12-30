@@ -39,6 +39,23 @@ export class AuthService {
     },{ responseType: 'json' }).pipe(tap(session => this.storage.saveSession(session)));
   }
 
+  switchMember(adherentId: number, password?: string): Observable<any> {
+    const sourceUserId = this.storage.getUser().id;
+    return this.http.post<any>(AUTH_API + 'switch-member', {
+      adherentId,
+      password,
+      rememberSession: this.pwa.isMobileStandalone()
+    }).pipe(tap(session => {
+      if (!this.storage.getToken() || this.storage.getUser().id !== sourceUserId) {
+        this.revokeRememberedSession(session.refreshToken).subscribe();
+        throw new HttpErrorResponse({ status: 409 });
+      }
+      const previousRefreshToken = this.storage.getRefreshToken();
+      this.storage.saveSession(session);
+      this.revokeRememberedSession(previousRefreshToken).subscribe();
+    }));
+  }
+
   canRefreshSession(): boolean {
     return this.pwa.isMobileStandalone() && !!this.storage.getRefreshToken();
   }

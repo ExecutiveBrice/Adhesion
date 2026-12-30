@@ -113,13 +113,24 @@ public class UserServices {
     }
 
     public User grantUser(ERole role, User user) {
-        user.getRoles().add(role);
-        return userRepository.save(user);
+        User account = lockRoleAccount(user);
+        if (account.getRoles().add(role)) {
+            // Les sessions ouvertes par le sélecteur doivent être réauthentifiées
+            // avant de pouvoir utiliser les droits nouvellement attribués.
+            account.setSessionVersion(account.getSessionVersion() + 1);
+        }
+        return account;
     }
 
     public User unGrantUser(ERole role, User user) {
-        user.getRoles().remove(role);
-        return userRepository.save(user);
+        User account = lockRoleAccount(user);
+        account.getRoles().remove(role);
+        return account;
+    }
+
+    private User lockRoleAccount(User user) {
+        return userRepository.findByUsernameForUpdate(user.getUsername())
+                .orElseThrow(() -> new UsernameNotFoundException("Compte introuvable"));
     }
 
     public void confirmEmailAnswer(String token) throws Exception {
