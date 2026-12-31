@@ -32,6 +32,10 @@ public class TeamManagementController {
     @DeleteMapping("/activities/{id}/equipes/{teamId}") public void archive(@PathVariable Long id, @PathVariable Long teamId, Principal p) {
         service.archive(id, teamId, p.getName());
     }
+    @DeleteMapping("/activities/{id}/equipes/{teamId}/chat/{chatId}/messages")
+    public TeamView resetTeamChat(@PathVariable Long id, @PathVariable Long teamId, @PathVariable Long chatId, Principal p) {
+        return service.resetTeamChat(id, teamId, chatId, p.getName());
+    }
     @PutMapping("/activities/{id}/equipes/{teamId}/effectif") public TeamView roster(@PathVariable Long id, @PathVariable Long teamId, @RequestBody RosterEdit body, Principal p) {
         return service.roster(id, teamId, body, p.getName());
     }

@@ -106,7 +106,7 @@ public class ChatConfigurationServices {
 
     private void requireConfigurable(Chat chat) {
         if (chat.getCible() == ChatTarget.EQUIPE) {
-            throw invalide("Le chat d'équipe est géré automatiquement depuis son équipe");
+            throw invalide("Le chat d’équipe est géré depuis son équipe");
         }
     }
 
@@ -141,7 +141,7 @@ public class ChatConfigurationServices {
         } catch (IllegalArgumentException exception) {
             throw invalide("Le rattachement du chat est invalide");
         }
-        if (cible == ChatTarget.EQUIPE) throw invalide("Le chat d'équipe est créé automatiquement avec son équipe");
+        if (cible == ChatTarget.EQUIPE) throw invalide("Activez le chat d’équipe depuis son équipe");
         if (cible != ChatTarget.ASSOCIATION && (configuration.cibleId() == null || configuration.cibleId() <= 0)) {
             throw invalide("Sélectionnez une section ou une activité pour ce chat");
         }

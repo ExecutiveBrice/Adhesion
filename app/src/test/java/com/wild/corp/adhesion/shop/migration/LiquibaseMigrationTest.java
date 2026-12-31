@@ -25,6 +25,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class LiquibaseMigrationTest {
     private static final String MASTER = "db/changelog/db.changelog-master.xml";
@@ -313,6 +314,71 @@ class LiquibaseMigrationTest {
                 .containsExactly("ROLE_ADMIN", "ROLE_RESPONSABLE_BOUTIQUE");
         assertThatThrownBy(() -> jdbc.update("INSERT INTO user_role_names (user_id, role_name) VALUES (42, 'INVALID')"))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    }
+
+    @Test
+    void realignsPostgresParameterIdentitiesAfterImportingExplicitIds() throws Exception {
+        assumeTrue(System.getenv("MIGRATION_TEST_URL") != null);
+        var source = database();
+        isolatePostgres(source);
+        migrate(source, V1);
+        var jdbc = new JdbcTemplate(source);
+        jdbc.update("""
+                INSERT INTO paramboolean (id, param_name, param_value)
+                VALUES (1, 'Ouvert', FALSE), (2, 'Maintenance', TRUE)
+                """);
+        jdbc.update("INSERT INTO paramtext (id, param_name, param_value) VALUES (10, 'Import', 'Texte')");
+        jdbc.update("INSERT INTO paramnumber (id, param_name, param_value) VALUES (1, 'Import', 7)");
+        jdbc.execute("ALTER TABLE paramnumber ALTER COLUMN id RESTART WITH 42");
+
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO paramboolean (param_name, param_value) VALUES ('Show_Chat', TRUE)"))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class)
+                .hasMessageContaining("paramboolean_pkey");
+
+        migrate(source, MASTER);
+
+        assertThat(jdbc.queryForObject("""
+                INSERT INTO paramboolean (param_name, param_value) VALUES ('Show_Chat', TRUE) RETURNING id
+                """, Long.class)).isEqualTo(3L);
+        assertThat(jdbc.queryForObject("SELECT param_value FROM paramboolean WHERE id = 1", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("""
+                INSERT INTO paramtext (param_name, param_value) VALUES ('Nouveau', 'Texte') RETURNING id
+                """, Long.class)).isEqualTo(11L);
+        assertThat(jdbc.queryForObject("""
+                INSERT INTO paramnumber (param_name, param_value) VALUES ('Nouveau', 8) RETURNING id
+                """, Long.class)).isEqualTo(42L);
+    }
+
+    @Test
+    void preservesLogisticsRoleAssignedBeforeV2Migration() throws Exception {
+        var source = database();
+        isolatePostgres(source);
+        migrate(source, V1);
+        var jdbc = new JdbcTemplate(source);
+        // Reproduce the role constraint installed by migration-logistique.sql before Liquibase V2.
+        var legacyConstraint = jdbc.queryForObject("""
+                SELECT constraints.constraint_name
+                FROM information_schema.table_constraints constraints
+                JOIN information_schema.check_constraints checks
+                  ON checks.constraint_schema = constraints.constraint_schema
+                 AND checks.constraint_name = constraints.constraint_name
+                WHERE lower(constraints.table_schema) = lower(current_schema())
+                  AND lower(constraints.table_name) = 'user_role_names'
+                  AND checks.check_clause LIKE '%ROLE_USER%'
+                """, String.class);
+        jdbc.execute("ALTER TABLE user_role_names DROP CONSTRAINT \"" + legacyConstraint.replace("\"", "\"\"") + "\"");
+        jdbc.execute("""
+                ALTER TABLE user_role_names ADD CONSTRAINT user_role_names_erole_check
+                CHECK (role_name IN ('ROLE_USER', 'ROLE_SECRETAIRE', 'ROLE_BUREAU', 'ROLE_MEMBRECA',
+                    'ROLE_ADMIN', 'ROLE_COMPTABLE', 'ROLE_ENCADRANT', 'ROLE_REFERENT', 'ROLE_LOGISTIQUE'))
+                """);
+        jdbc.update("INSERT INTO users (id, username, password) VALUES (42, 'logistique', 'hash')");
+        jdbc.update("INSERT INTO user_role_names (user_id, role_name) VALUES (42, 'ROLE_LOGISTIQUE')");
+
+        migrate(source, MASTER);
+
+        assertThat(jdbc.queryForList("SELECT role_name FROM user_role_names WHERE user_id = 42", String.class))
+                .containsExactly("ROLE_LOGISTIQUE");
     }
 
     @Test

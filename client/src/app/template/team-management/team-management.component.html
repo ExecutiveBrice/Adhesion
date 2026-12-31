@@ -2,23 +2,7 @@
   @if (!activityId) { <p class="text-muted">Enregistrez d’abord l’activité dans les options pour créer sa première équipe et pouvoir en ajouter d’autres.</p> }
   @if (error) { <div class="alert alert-danger" role="alert">{{error}}</div> }
   @if (state) {
-    @if (editor; as edit) {
-      <section class="editor mb-3" aria-label="Édition d’équipe"><h6>{{edit.id ? 'Modifier l’équipe' : 'Nouvelle équipe'}}</h6>
-        <div class="row g-3"><label class="col-md-6">Nom<input class="form-control" maxlength="100" [(ngModel)]="edit.nom"></label><label class="col-md-6">Description<input class="form-control" maxlength="500" [(ngModel)]="edit.description"></label>
-          <fieldset class="col-md-6"><legend class="fs-6">Encadrants</legend>
-            <app-user-checkbox-dropdown [utilisateurs]="state.intervenants" [selection]="selectedStaff('encadrants')"
-              libelle="Encadrants" [disabled]="busy" menuContainer="body"
-              (selectionChange)="selectStaff('encadrants', $event)"></app-user-checkbox-dropdown>
-          </fieldset>
-          <fieldset class="col-md-6"><legend class="fs-6">Référents</legend>
-            <app-user-checkbox-dropdown [utilisateurs]="state.intervenants" [selection]="selectedStaff('referents')"
-              libelle="Référents" [disabled]="busy" menuContainer="body"
-              (selectionChange)="selectStaff('referents', $event)"></app-user-checkbox-dropdown>
-          </fieldset>
-        </div><div class="d-flex gap-2 mt-3"><button type="button" class="btn btn-primary" (click)="saveTeam()" [disabled]="busy || !edit.nom.trim()">Enregistrer l’équipe</button><button type="button" class="btn btn-outline-secondary" (click)="closeEditor()" [disabled]="busy">{{creating ? 'Réinitialiser' : 'Fermer'}}</button></div>
-      </section>
-    }
-    @if (selectedTeam && !creating) {
+    @if (selectedTeam) {
       <div class="mb-3">
         <button type="button" class="btn btn-outline-primary" [class.active]="rosterExpanded"
           [attr.aria-expanded]="rosterExpanded" [attr.aria-controls]="'team-roster-' + activityId"
@@ -64,9 +48,9 @@
         </div>
       </section>
     }
-    @if (state && !activeTeams.length && !creating) { <p class="text-muted">Aucune équipe. Ajoutez une équipe pour constituer son effectif.</p> }
+    @if (!activeTeams.length) { <p class="text-muted">Aucune équipe. Ajoutez une équipe pour constituer son effectif.</p> }
     @if (selectedTeam) {
-      <div class="team-events-panel" [hidden]="creating"><app-team-events [team]="selectedTeam" [teams]="activeTeams" [collapsibleEvents]="true" [collapsibleParticipants]="true" /></div>
+      <div class="team-events-panel"><app-team-events [team]="selectedTeam" [teams]="activeTeams" [collapsibleEvents]="true" [collapsibleParticipants]="true" /></div>
     }
   }
 </section>

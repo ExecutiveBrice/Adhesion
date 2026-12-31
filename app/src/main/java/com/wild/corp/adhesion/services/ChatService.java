@@ -112,7 +112,7 @@ public class ChatService {
     }
 
     private boolean canRead(User user, Chat chat, List<Activite> linkedActivities) {
-        if (chat.getCible() == ChatTarget.EQUIPE) return onTeam(user, chat.getEquipe());
+        if (chat.getCible() == ChatTarget.EQUIPE) return chat.isActif() && onTeam(user, chat.getEquipe());
         // Links grant read access; explicit role grants apply independently, including ROLE_USER.
         return chat.getPermissions().stream().anyMatch(permission -> hasRole(user, permission))
                 || switch (chat.getCible()) {

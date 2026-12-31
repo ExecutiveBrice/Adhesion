@@ -44,8 +44,10 @@ class ChatMigrationTest {
             jdbc.execute("INSERT INTO chat_messages (id, chat_id, sender_user_id, sender_name, sender_role, content, created_at) VALUES (11, 8, 5, 'Alice', 'ENCADRANT', 'Ancien', CURRENT_TIMESTAMP), (12, 8, 4, 'Bob', NULL, 'Moi', CURRENT_TIMESTAMP), (13, 8, 5, 'Alice', NULL, 'Nouveau', CURRENT_TIMESTAMP), (14, 9, 5, 'Alice', NULL, 'Autre chat', CURRENT_TIMESTAMP)");
             jdbc.execute("INSERT INTO chat_reads VALUES (4, 8, 11)");
             migrate(dataSource, "v2/changeset-v10.xml");
+            migrate(dataSource, "v2/changeset-v26.xml");
 
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chats", Integer.class)).isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chats WHERE actif = TRUE", Integer.class)).isEqualTo(3);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_permissions", Integer.class)).isEqualTo(2);
             assertThat(jdbc.queryForObject("SELECT sender_role FROM chat_messages WHERE id = 11", String.class)).isEqualTo("ENCADRANT");
             assertThat(jdbc.queryForObject("SELECT last_message_id FROM chat_reads WHERE user_id = 4 AND chat_id = 8", Long.class)).isEqualTo(11L);

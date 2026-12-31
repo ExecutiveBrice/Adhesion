@@ -1,10 +1,10 @@
 # Chats
 
-Toutes les discussions utilisent une seule entité `Chat`. Plusieurs chats peuvent être créés : chacun est rattaché à une section, à une activité, ou à aucune des deux pour un chat global. Les messages et les repères de lecture référencent uniquement son identifiant.
+Les chats du menu **Chat** utilisent l’entité `Chat`. Ils peuvent être globaux ou rattachés à une section, une activité ou une équipe. Les messages et les repères de lecture référencent l’identifiant du chat.
 
 ## Accès
 
-Chaque équipe dispose automatiquement d’un chat dans le menu **Chat**, identifié par son nom et son activité. Sa création accompagne celle de l’équipe, y compris la première équipe créée automatiquement pour une activité. Le renommage conserve le chat et son historique. La migration V24 crée aussi les chats des équipes existantes.
+La modale de création ou de modification d’une équipe permet d’activer son chat. Un chat est créé au premier enregistrement de l’activation et apparaît dans le menu **Chat** sous le nom de l’équipe. Le renommage et la désactivation conservent les messages. Le bouton **Réinitialiser le chat** demande confirmation avant de supprimer les messages et les repères de lecture. La migration V26 conserve l’activation des chats déjà présents.
 
 Pour ces chats d’équipe, la lecture et l’écriture sont réservées aux adhérents actuellement affectés à l’équipe (hors liste d’attente et adhésions annulées), à leurs représentants, ainsi qu’aux encadrants et référents de cette équipe. Les droits suivent immédiatement les changements d’effectif et d’intervenants, sans permission par rôle global. Une équipe archivée disparaît de la liste et son chat n’est plus accessible ; son historique est conservé. Ces chats sont gérés depuis les équipes et ne sont pas modifiables ou supprimables dans l’administration des chats. L’activation générale du Chat reste applicable.
 

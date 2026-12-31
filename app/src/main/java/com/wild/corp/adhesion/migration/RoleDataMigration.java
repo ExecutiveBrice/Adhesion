@@ -46,7 +46,7 @@ public final class RoleDataMigration implements CustomTaskChange {
                         'ROLE_ADMIN', 'ROLE_COMPTABLE', 'ROLE_ENCADRANT',
                         'ROLE_REFERENT_ACTIVITE', 'ROLE_REFERENT_SECTION',
                         'ROLE_COMMUNICATION_SECTION', 'ROLE_COMMUNICATION_GLOBAL',
-                        'ROLE_RESPONSABLE_BOUTIQUE'
+                        'ROLE_RESPONSABLE_BOUTIQUE', 'ROLE_LOGISTIQUE'
                     ))
                     """);
         } catch (SQLException exception) {
@@ -57,27 +57,16 @@ public final class RoleDataMigration implements CustomTaskChange {
     private String findPrimaryKeyName(Connection connection) throws SQLException {
         var metadata = connection.getMetaData();
         var schema = connection.getSchema();
-        String[] schemas = {schema, lower(schema), upper(schema), null};
+        // A null schema matches other schemas, which may have their own user_role_names table.
         String[] tables = {"user_role_names", "USER_ROLE_NAMES"};
-        for (var schemaCandidate : schemas) {
-            for (var tableCandidate : tables) {
-                try (ResultSet keys = metadata.getPrimaryKeys(
-                        connection.getCatalog(), schemaCandidate, tableCandidate)) {
-                    if (keys.next()) {
-                        return keys.getString("PK_NAME");
-                    }
+        for (var table : tables) {
+            try (ResultSet keys = metadata.getPrimaryKeys(connection.getCatalog(), schema, table)) {
+                if (keys.next()) {
+                    return keys.getString("PK_NAME");
                 }
             }
         }
         return null;
-    }
-
-    private String lower(String value) {
-        return value == null ? null : value.toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private String upper(String value) {
-        return value == null ? null : value.toUpperCase(java.util.Locale.ROOT);
     }
 
     private String quote(String identifier) {

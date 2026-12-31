@@ -38,16 +38,16 @@ class ChatConfigurationServicesTest {
     }
 
     @Test
-    void automaticTeamChatsCannotBeReconfiguredOrDeletedOrCreatedManually() {
+    void teamChatsAreManagedThroughTheirTeam() {
         Chat chat = new Chat(); chat.setId(8L); chat.setCible(ChatTarget.EQUIPE);
         when(chats.findById(8L)).thenReturn(Optional.of(chat));
         when(chats.findAll()).thenReturn(List.of(chat));
         assertThat(service.getAll()).isEmpty();
-        assertThatThrownBy(() -> service.delete(8L)).hasMessageContaining("automatiquement");
+        assertThatThrownBy(() -> service.delete(8L)).hasMessageContaining("depuis son équipe");
         assertThatThrownBy(() -> service.update(8L, new ChatConfiguration(null, "Global", "ASSOCIATION", null, null,
-                List.of(new ChatConfiguration.RolePermission("ROLE_USER", true))))).hasMessageContaining("automatiquement");
+                List.of(new ChatConfiguration.RolePermission("ROLE_USER", true))))).hasMessageContaining("depuis son équipe");
         assertThatThrownBy(() -> service.create(new ChatConfiguration(null, "Équipe", "EQUIPE", 3L, null, List.of())))
-                .hasMessageContaining("automatiquement");
+                .hasMessageContaining("depuis son équipe");
         org.mockito.Mockito.verify(chats, org.mockito.Mockito.never()).delete(any(Chat.class));
         org.mockito.Mockito.verify(chats, org.mockito.Mockito.never()).save(any(Chat.class));
     }

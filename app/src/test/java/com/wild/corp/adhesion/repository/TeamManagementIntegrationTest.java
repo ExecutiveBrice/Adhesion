@@ -48,7 +48,7 @@ class TeamManagementIntegrationTest {
 
     @BeforeEach void setup() {
         // Read cursors use JDBC rather than an entity, so Hibernate does not create this table.
-        jdbc.execute("CREATE TABLE IF NOT EXISTS chat_reads (user_id bigint, chat_id bigint, last_message_id bigint, PRIMARY KEY (user_id, chat_id))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS chat_reads (user_id bigint, chat_id bigint, last_message_id bigint, PRIMARY KEY (user_id, chat_id), FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE)");
         admin = person("admin", ERole.ROLE_ADMIN);
         parent = person("parent", ERole.ROLE_USER);
         alice = person("alice", ERole.ROLE_USER); alice.setRepresentant(parent); alice.setEmailRepresentant(true);
@@ -72,7 +72,7 @@ class TeamManagementIntegrationTest {
     String login(Adherent p) { return p.getUser().getUsername(); }
     TeamView team(String name, Long... memberIds) {
 
-        TeamView t = service.saveTeam(activity.getId(), null, new TeamEdit(name, "", List.of(coach.getId()), List.of()), login(admin));
+        TeamView t = service.saveTeam(activity.getId(), null, new TeamEdit(name, "", List.of(coach.getId()), List.of(), true), login(admin));
         service.roster(activity.getId(), t.id(), new RosterEdit(List.of(memberIds)), login(admin)); return t;
     }
     EventEdit edit(List<Long> teamIds) {
@@ -80,18 +80,21 @@ class TeamManagementIntegrationTest {
     }
     EventView event(TeamView t) { return service.createEvent(t.id(), edit(List.of(t.id())), login(admin)); }
 
-    @Test void teamChatsAreCreatedOnceForManualAndAutomaticTeamsAndKeepHistoryOnRename() {
+    @Test void teamChatsAreOptInAndKeepHistoryOnRename() {
         Equipe first = activityTeams.ensureFirstTeam(activity);
         activityTeams.ensureFirstTeam(activity);
-        assertThat(teamChats.findAll()).hasSize(1);
-        Chat firstChat = teamChats.findByEquipeId(first.getId()).orElseThrow();
-        assertThat(firstChat.getCible()).isEqualTo(ChatTarget.EQUIPE);
+        assertThat(teamChats.findByEquipeId(first.getId())).isEmpty();
+        TeamView inactive = service.saveTeam(activity.getId(), null,
+                new TeamEdit("Sans chat", "", List.of(), List.of(), false), login(admin));
+        assertThat(inactive.chatActif()).isFalse();
+        assertThat(inactive.chatId()).isNull();
+        assertThat(teamChats.findAll()).isEmpty();
         TeamView t = team("Compétition", aliceMembership.getId());
         Long chatId = teamChats.findByEquipeId(t.id()).orElseThrow().getId();
         var sent = teamChat.send(login(alice), chatId, "Bonjour l’équipe");
-        service.saveTeam(activity.getId(), t.id(), new TeamEdit("Compétition A", "", List.of(coach.getId()), List.of()), login(admin));
+        service.saveTeam(activity.getId(), t.id(), new TeamEdit("Compétition A", "", List.of(coach.getId()), List.of(), null), login(admin));
         em.flush(); em.clear();
-        assertThat(teamChats.findAll()).hasSize(2);
+        assertThat(teamChats.findAll()).hasSize(1);
         assertThat(teamChats.findByEquipeId(t.id()).orElseThrow().getId()).isEqualTo(chatId);
         assertThat(teamChat.rooms(login(alice))).anySatisfy(room -> {
             assertThat(room.id()).isEqualTo(chatId);
@@ -101,10 +104,48 @@ class TeamManagementIntegrationTest {
         assertThat(teamChat.history(login(alice), chatId, null, null)).extracting(ChatService.Message::id).containsExactly(sent.id());
     }
 
+    @Test void teamChatCanBeEnabledLaterHiddenAndResetWithoutAffectingAnotherTeam() {
+        Equipe first = activityTeams.ensureFirstTeam(activity);
+        TeamView active = service.saveTeam(activity.getId(), first.getId(),
+                new TeamEdit(first.getNom(), "", List.of(coach.getId()), List.of(), true), login(admin));
+        Long chatId = active.chatId();
+        assertThat(active.chatActif()).isTrue();
+        TeamView other = team("Autre équipe", bobMembership.getId());
+        var message = teamChat.send(login(coach), chatId, "Message à effacer");
+        teamChat.send(login(coach), other.chatId(), "Message à conserver");
+        jdbc.update("INSERT INTO chat_reads VALUES (?, ?, ?)", coach.getUser().getId(), chatId, message.id());
+
+        TeamView inactive = service.saveTeam(activity.getId(), first.getId(),
+                new TeamEdit(first.getNom(), "", List.of(coach.getId()), List.of(), false), login(admin));
+        activityTeams.ensureFirstTeam(activity);
+        assertThat(inactive.chatId()).isEqualTo(chatId);
+        assertThat(teamChat.rooms(login(coach))).noneMatch(room -> room.id().equals(chatId));
+        assertThatThrownBy(() -> teamChat.history(login(coach), chatId, null, null)).hasMessageContaining("403");
+        assertThatThrownBy(() -> teamChat.send(login(coach), chatId, "Interdit")).hasMessageContaining("403");
+        assertThatThrownBy(() -> teamChat.markRead(login(coach), chatId, message.id())).hasMessageContaining("403");
+        service.saveTeam(activity.getId(), first.getId(),
+                new TeamEdit(first.getNom(), "", List.of(coach.getId()), List.of(), true), login(admin));
+        assertThat(teamChat.history(login(coach), chatId, null, null)).extracting(ChatService.Message::id).containsExactly(message.id());
+
+        assertThatThrownBy(() -> service.resetTeamChat(activity.getId(), first.getId(), chatId, login(coach)))
+                .hasMessageContaining("403");
+        assertThatThrownBy(() -> service.resetTeamChat(activity.getId(), first.getId(), other.chatId(), login(admin)))
+                .hasMessageContaining("404");
+        TeamView reset = service.resetTeamChat(activity.getId(), first.getId(), chatId, login(admin));
+        assertThat(reset.chatId()).isNotEqualTo(chatId);
+        assertThat(reset.chatActif()).isTrue();
+        assertThat(teamChat.history(login(coach), reset.chatId(), null, null)).isEmpty();
+        assertThat(teamChat.history(login(coach), other.chatId(), null, null)).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_reads WHERE chat_id = ?", Integer.class, chatId)).isZero();
+        assertThatThrownBy(() -> teamChat.history(login(coach), chatId, null, null)).hasMessageContaining("404");
+        assertThatThrownBy(() -> service.resetTeamChat(activity.getId(), first.getId(), chatId, login(admin)))
+                .hasMessageContaining("404");
+    }
+
     @Test void teamChatsAllowOnlyTheirCurrentMembersRepresentativesAndStaff() {
         TeamView t = team("Équipe A", aliceMembership.getId());
         TeamView other = team("Équipe B", bobMembership.getId());
-        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(coach.getId()), List.of(parent.getId())), login(admin));
+        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(coach.getId()), List.of(parent.getId()), null), login(admin));
         Long chatId = teamChats.findByEquipeId(t.id()).orElseThrow().getId();
         Long otherChatId = teamChats.findByEquipeId(other.id()).orElseThrow().getId();
         em.flush(); em.clear();
@@ -124,7 +165,7 @@ class TeamManagementIntegrationTest {
         }
         assertThatThrownBy(() -> teamChat.send(login(alice), otherChatId, "Autre équipe")).hasMessageContaining("403");
         assertThat(teamChat.rooms(login(alice)).getFirst().unreadCount()).isEqualTo(2);
-        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(), List.of()), login(admin));
+        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(), List.of(), null), login(admin));
         service.roster(activity.getId(), t.id(), new RosterEdit(List.of()), login(admin));
         em.flush(); em.clear();
         for (Adherent removed : List.of(alice, parent, coach)) {
@@ -1090,7 +1131,7 @@ class TeamManagementIntegrationTest {
         Activite other = new Activite(); other.setNom("Autre"); other.setSection(activity.getSection()); em.persist(other);
         Adhesion outside = membership(outsider, other); em.flush();
         assertThatThrownBy(() -> service.roster(activity.getId(), a.id(), new RosterEdit(List.of(outside.getId())), login(admin))).hasMessageContaining("400");
-        assertThatThrownBy(() -> service.saveTeam(other.getId(), a.id(), new TeamEdit("Invalid", "", List.of(), List.of()), login(admin))).hasMessageContaining("404");
+        assertThatThrownBy(() -> service.saveTeam(other.getId(), a.id(), new TeamEdit("Invalid", "", List.of(), List.of(), null), login(admin))).hasMessageContaining("404");
         aliceMembership.setStatutActuel(Status.ANNULEE.label);
         assertThatThrownBy(() -> service.roster(activity.getId(), a.id(), new RosterEdit(List.of(aliceMembership.getId())), login(admin))).hasMessageContaining("400");
     }
@@ -1239,7 +1280,7 @@ class TeamManagementIntegrationTest {
     @Test void aRemovedCoachLosesAccessToTheTeamAndItsAttendance() {
         TeamView t = team("A", aliceMembership.getId()); EventView e = event(t);
         assertThat(sessions.findByIdAndManagerUsername(e.id(), login(coach))).isPresent();
-        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(), List.of()), login(admin)); em.flush();
+        service.saveTeam(activity.getId(), t.id(), new TeamEdit(t.nom(), "", List.of(), List.of(), null), login(admin)); em.flush();
         assertThat(sessions.findByIdAndManagerUsername(e.id(), login(coach))).isEmpty();
         assertThatThrownBy(() -> service.publish(e.id(), login(coach))).hasMessageContaining("403");
     }

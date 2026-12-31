@@ -1,6 +1,4 @@
 :host { display: block; }
-.editor { border: 1px solid #d8e5e2; border-radius: .6rem; padding: 1rem; background: #fff; }
-.editor { background: #eef6f4; }
 .team-roster[hidden], .team-events-panel[hidden] { display: none !important; }
 
 .roster-grid {

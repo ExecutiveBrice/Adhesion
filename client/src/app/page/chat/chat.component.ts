@@ -80,6 +80,8 @@ export class ChatComponent implements OnInit, OnDestroy {
     this.roomError.set('');
     this.requests.add(this.chat.rooms().subscribe({
       next: rooms => {
+        const activeId = this.activeRoomId();
+        if (activeId !== undefined && !rooms.some(room => room.id === activeId)) this.close();
         this.rooms.set([...rooms].sort((a, b) => a.nom.localeCompare(b.nom, 'fr')));
         this.loadingRooms.set(false);
       },
@@ -170,10 +172,21 @@ export class ChatComponent implements OnInit, OnDestroy {
         const state = this.state(room.id);
         return this.chat.messages(room.id, state.cursor ? { afterId: state.cursor } : undefined).pipe(
           catchError(err => {
+            if (err.status === 403 || err.status === 404) {
+              this.close();
+              this.rooms.update(rooms => rooms.filter(item => item.id !== room.id));
+              this.states.update(states => {
+                const remaining = new Map(states);
+                remaining.delete(room.id);
+                return remaining;
+              });
+              this.readThrough.delete(room.id);
+              this.loadRooms();
+              return EMPTY;
+            }
             this.update(room.id, {
               loading: false,
-              error: err.status === 403 ? 'Vous n’êtes plus autorisé à accéder à ce canal.'
-                : 'Actualisation impossible. Une nouvelle tentative aura lieu automatiquement.'
+              error: 'Actualisation impossible. Une nouvelle tentative aura lieu automatiquement.'
             });
             return EMPTY;
           })

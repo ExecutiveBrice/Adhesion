@@ -11,21 +11,21 @@
     <div class="activity-teams" role="group" aria-label="Équipes de l’activité">
       @for (team of teams; track team.id) {
         <button type="button" [id]="'activity-team-' + team.id" class="btn activity-team-button"
-          [class.btn-primary]="!creatingTeam && selectedTeamId === team.id"
-          [class.btn-outline-primary]="creatingTeam || selectedTeamId !== team.id"
-          [attr.aria-pressed]="!creatingTeam && selectedTeamId === team.id" aria-controls="activity-team-details"
+          [class.btn-primary]="selectedTeamId === team.id"
+          [class.btn-outline-primary]="selectedTeamId !== team.id"
+          [attr.aria-pressed]="selectedTeamId === team.id" aria-controls="activity-team-details"
           [disabled]="teamsBusy" (click)="selectTeam(team.id)">{{team.nom}}</button>
       }
-      <button type="button" class="btn btn-outline-secondary activity-add-team" [attr.aria-pressed]="creatingTeam"
-        aria-controls="activity-team-details" aria-label="Ajouter une équipe" title="Ajouter une équipe" [disabled]="teamsBusy" (click)="addTeam()">
+      <button type="button" class="btn btn-outline-secondary activity-add-team" aria-haspopup="dialog"
+        aria-label="Ajouter une équipe" title="Ajouter une équipe" [disabled]="teamsBusy" (click)="addTeam()">
         <span aria-hidden="true">＋</span> <span class="d-none d-sm-inline">Ajouter une équipe</span>
       </button>
-      @if (!creatingTeam && selectedTeamId) {
+      @if (selectedTeamId) {
         <button type="button" class="btn btn-outline-secondary activity-edit-team" aria-haspopup="dialog"
           aria-label="Modifier l’équipe" title="Modifier l’équipe" [disabled]="teamsBusy || !canEditSelectedTeam" (click)="editTeam()"><fa-icon class="me-sm-1" [icon]="faPen" aria-hidden="true" /><span class="d-none d-sm-inline">Modifier l’équipe</span></button>
       }
     </div>
-    <app-team-management id="activity-team-details" [activityId]="activite.id" [selectedTeamId]="selectedTeamId" [creating]="creatingTeam"
+    <app-team-management id="activity-team-details" [activityId]="activite.id" [selectedTeamId]="selectedTeamId"
       (stateChanged)="updateTeams($event)" (teamCreated)="teamCreated($event)" (busyChanged)="teamsBusy = $event" />
   </section>
 }

@@ -16,12 +16,11 @@ public class ActivityTeamService {
     private final EquipeRepository teams;
     private final ActiviteRepository activities;
     private final AdhesionRepository memberships;
-    private final ChatRepository chats;
     private final SeanceRepository sessions;
     private final PresenceServices presences;
     public ActivityTeamService(EquipeRepository teams, ActiviteRepository activities, AdhesionRepository memberships,
-                               ChatRepository chats, SeanceRepository sessions, PresenceServices presences) {
-        this.teams = teams; this.activities = activities; this.memberships = memberships; this.chats = chats;
+                               SeanceRepository sessions, PresenceServices presences) {
+        this.teams = teams; this.activities = activities; this.memberships = memberships;
         this.sessions = sessions;
         this.presences = presences;
     }
@@ -29,10 +28,7 @@ public class ActivityTeamService {
         activities.findForTeamUpdate(activity.getId()).orElseThrow();
         List<Equipe> existing = teams.findByActivite_IdOrderByIdAsc(activity.getId());
         Equipe first = existing.stream().filter(t -> !t.isArchivee()).findFirst().orElse(null);
-        if (first != null) {
-            ensureTeamChat(first);
-            return first;
-        }
+        if (first != null) return first;
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER); existing.forEach(t -> names.add(t.getNom()));
         int suffix = existing.size() + 1;
         String name = "Groupe " + suffix;
@@ -40,17 +36,7 @@ public class ActivityTeamService {
         first = new Equipe(); first.setActivite(activity); first.setNom(name);
         first.getEncadrants().addAll(activity.getProfs()); first.getReferents().addAll(activity.getReferents());
         teams.saveAndFlush(first);
-        ensureTeamChat(first);
         return first;
-    }
-    /** Called with the activity lock held, so concurrent team updates cannot create duplicate chats. */
-    public void ensureTeamChat(Equipe team) {
-        Chat chat = chats.findByEquipeId(team.getId()).orElseGet(() -> {
-            Chat created = new Chat(); created.setCible(ChatTarget.EQUIPE); created.setEquipe(team);
-            return created;
-        });
-        chat.setNom(team.getNom());
-        chats.save(chat);
     }
     public void assignNewMembership(Adhesion input) {
         if (input == null || input.getId() == null) return;

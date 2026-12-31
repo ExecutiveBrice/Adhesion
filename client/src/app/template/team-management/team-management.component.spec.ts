@@ -145,13 +145,11 @@ describe('Gestion des équipes', () => {
     fixture.componentRef.setInput('selectedTeamId', 10); fixture.detectChanges();
     expect(checkbox(1).checked).toBeFalse();
   });
-  it('grise toutes les cartes d’une équipe vide et les masque pendant la création', () => {
+  it('grise toutes les cartes d’une équipe vide', () => {
     const empty = state(); empty.equipes[0].effectif = [];
     api.state.and.returnValue(of(empty));
     fixture.componentRef.setInput('activityId', 7); fixture.componentRef.setInput('selectedTeamId', 10); fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.roster-member-unselected').length).toBe(2);
-    fixture.componentRef.setInput('creating', true); fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.team-roster')).toBeNull();
   });
   it('affiche sous le nom les pictogrammes de paiement, inscription et signalement selon l’adhésion', () => {
     const data = state();

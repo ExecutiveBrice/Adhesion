@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 public class TeamManagementService {
     private final ActiviteRepository activities;
     private final EquipeRepository teams;
+    private final ChatRepository chats;
     private final AdherentRepository people;
     private final UserRepository users;
     private final SectionRepository sections;
@@ -31,12 +32,12 @@ public class TeamManagementService {
     private final ActivityTeamService activityTeams;
     private final ResponsabiliteSeanceServices responsibilities;
 
-    public TeamManagementService(ActiviteRepository activities, EquipeRepository teams,
+    public TeamManagementService(ActiviteRepository activities, EquipeRepository teams, ChatRepository chats,
             AdherentRepository people, UserRepository users, SectionRepository sections, SalleRepository rooms,
             SeanceRepository sessions, ConvocationEquipeRepository invitations, TeamMailRepository mails,
             PresenceServices presenceService, ActivityTeamService activityTeams, ResponsabiliteSeanceServices responsibilities,
             @Value("${adhesion.frontend.base-url:http://localhost:4200}") String frontend) {
-        this.activities = activities; this.teams = teams; this.people = people;
+        this.activities = activities; this.teams = teams; this.chats = chats; this.people = people;
         this.users = users; this.sections = sections; this.rooms = rooms; this.sessions = sessions;
         this.invitations = invitations; this.mails = mails;
         this.presenceService = presenceService; this.frontend = frontend; this.activityTeams = activityTeams;
@@ -50,9 +51,9 @@ public class TeamManagementService {
                                 String adresse, String codePostal, String ville, Contact representant) { }
     public record TeamView(Long id, Long activiteId, String activiteNom, String nom, String description,
                            boolean archivee, boolean canManage, List<Long> encadrants, List<Long> referents,
-                           List<Long> effectif, int membres, boolean principale) { }
+                           List<Long> effectif, int membres, boolean principale, Long chatId, boolean chatActif) { }
     public record State(List<TeamView> equipes, List<Person> candidats, List<Person> intervenants) { }
-    public record TeamEdit(String nom, String description, List<Long> encadrants, List<Long> referents) { }
+    public record TeamEdit(String nom, String description, List<Long> encadrants, List<Long> referents, Boolean chatActif) { }
     public record ResetParticipantsResult(int nombreSeances) { }
     public record RosterEdit(List<Long> adhesions) { }
     public record EventEdit(List<Long> equipes, String type, LocalDateTime debut, LocalDateTime fin,
@@ -159,13 +160,15 @@ public class TeamManagementService {
     private List<Long> ids(Collection<Adherent> p) { return p.stream().map(Adherent::getId).sorted().toList(); }
     private TeamView view(Equipe t, User u) {
         boolean manager = manages(u, t.getActivite()) || onStaff(u, t);
+        Chat chat = manager && !t.isArchivee() ? chats.findByEquipeId(t.getId()).orElse(null) : null;
         List<Long> roster = t.getAffectations().stream().filter(a -> TeamRoster.active(a, LocalDate.now()))
                 .filter(a -> TeamRoster.eligible(a.getAdhesion(), t.getActivite()))
                 .map(a -> a.getAdhesion().getId()).distinct().toList();
         return new TeamView(t.getId(), t.getActivite().getId(), t.getActivite().getNom(), t.getNom(), t.getDescription(),
                 t.isArchivee(), manager && !t.isArchivee(), manager ? ids(t.getEncadrants()) : List.of(), manager ? ids(t.getReferents()) : List.of(),
                 manager ? roster : List.of(), roster.size(),
-                teams.findByActivite_IdOrderByIdAsc(t.getActivite().getId()).stream().filter(e -> !e.isArchivee()).findFirst().map(e -> e.getId().equals(t.getId())).orElse(false));
+                teams.findByActivite_IdOrderByIdAsc(t.getActivite().getId()).stream().filter(e -> !e.isArchivee()).findFirst().map(e -> e.getId().equals(t.getId())).orElse(false),
+                chat == null ? null : chat.getId(), chat != null && chat.isActif());
     }
 
     public TeamView saveTeam(Long activityId, Long teamId, TeamEdit edit, String name) {
@@ -180,9 +183,39 @@ public class TeamManagementService {
         t.setActivite(a); t.setNom(edit.nom().trim()); t.setDescription(edit.description());
         t.setEncadrants(resolveStaff(edit.encadrants(), allowedStaff)); t.setReferents(resolveStaff(edit.referents(), allowedStaff));
         teams.saveAndFlush(t);
-        activityTeams.ensureTeamChat(t);
+        Chat chat = chats.findByEquipeId(t.getId()).orElse(null);
+        if (chat != null) {
+            chat.setNom(t.getNom());
+            if (edit.chatActif() != null) chat.setActif(edit.chatActif());
+        } else if (Boolean.TRUE.equals(edit.chatActif())) {
+            createTeamChat(t, true);
+        }
         return view(t, u);
     }
+
+    public TeamView resetTeamChat(Long activityId, Long teamId, Long chatId, String name) {
+        User u = actor(name);
+        activity(activityId, u, true);
+        Equipe t = team(activityId, teamId);
+        if (t.isArchivee()) throw conflict("Cette équipe est archivée");
+        Chat chat = chats.findByEquipeId(teamId).filter(current -> current.getId().equals(chatId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat d’équipe introuvable"));
+        boolean active = chat.isActif();
+        chats.delete(chat);
+        chats.flush();
+        createTeamChat(t, active);
+        return view(t, u);
+    }
+
+    private void createTeamChat(Equipe team, boolean active) {
+        Chat chat = new Chat();
+        chat.setCible(ChatTarget.EQUIPE);
+        chat.setEquipe(team);
+        chat.setNom(team.getNom());
+        chat.setActif(active);
+        chats.save(chat);
+    }
+
     private Set<Adherent> resolveStaff(List<Long> ids, Set<Long> allowed) {
         if (ids == null) return new HashSet<>();
         if (ids.stream().anyMatch(Objects::isNull) || !allowed.containsAll(ids)) throw bad("Un intervenant n'est pas autorisé pour cette activité");

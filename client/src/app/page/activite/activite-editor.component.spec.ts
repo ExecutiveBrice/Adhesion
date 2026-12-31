@@ -155,7 +155,7 @@ describe('Équipes et options de la fiche activité', () => {
     expect(fixture.nativeElement.querySelector('[role="tablist"], [role="tab"], [role="tabpanel"]')).toBeNull();
     expect(teamButtons().map(button => button.textContent?.trim())).toEqual(['Débutants', 'Confirmés']);
     expect(teamButtons()[0].getAttribute('aria-pressed')).toBe('true');
-    expect(button('Modifier l’équipe').parentElement).toBe(button('＋ Ajouter une équipe').parentElement);
+    expect(button('Modifier l’équipe').parentElement).toBe(buttonBySelector('.activity-add-team').parentElement);
     expect(button('Modifier l’équipe').parentElement!.classList).toContain('activity-teams');
     expect(button('Archiver')).toBeUndefined();
     expect(fixture.nativeElement.querySelector('app-team-events h5').textContent).toBe('Événements');
@@ -195,20 +195,53 @@ describe('Équipes et options de la fiche activité', () => {
     expect(document.querySelector<HTMLButtonElement>('ngb-modal-window .btn-success')!.disabled).toBeFalse();
   }));
 
-  it('conserve le brouillon d’équipe après consultation des options et sélectionne l’équipe créée', fakeAsync(() => {
-    open(); button('＋ Ajouter une équipe').click(); tick(); fixture.detectChanges();
-    fill(fixture.nativeElement.querySelector('[aria-label="Édition d’équipe"] input'), 'Juniors');
-    openOptions(); closeOptions();
-    expect(fixture.nativeElement.querySelector('[aria-label="Édition d’équipe"] input').value).toBe('Juniors');
+  it('crée une équipe avec son chat depuis la modale et la sélectionne', fakeAsync(() => {
+    open(); buttonBySelector('.activity-add-team').click(); tick(); fixture.detectChanges();
+    const modal = document.querySelector('app-team-edit-modal')!;
+    fill(modal.querySelector('input')!, 'Juniors');
+    const chat = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(chat.checked).toBeFalse();
+    expect(button('Réinitialiser le chat')).toBeUndefined();
+    chat.click(); tick(); fixture.detectChanges();
     button('Enregistrer l’équipe').click(); fixture.detectChanges();
-    expect(teamButtons().every(button => button.disabled)).toBeTrue();
+    expect(button('Fermer').disabled).toBeTrue();
     const request = http.expectOne(`${base}/teams/activities/7/equipes`);
     expect(request.request.body.nom).toBe('Juniors');
-    const created = team(12, 'Juniors'); request.flush(created);
+    expect(request.request.body.chatActif).toBeTrue();
+    const created = { ...team(12, 'Juniors'), chatId: 3, chatActif: true };
+    request.flush(created); tick();
     http.expectOne(`${base}/teams/activities/7`).flush(state([...state().equipes, created])); tick(); fixture.detectChanges();
     http.expectOne(`${base}/teams/equipes/12/events`).flush([]); tick(); fixture.detectChanges();
     expect(teamButtons().map(button => button.textContent?.trim())).toEqual(['Débutants', 'Confirmés', 'Juniors']);
     expect(teamButtons()[2].getAttribute('aria-pressed')).toBe('true');
+  }));
+
+  it('confirme la réinitialisation du chat et conserve les modifications en cours dans la modale', fakeAsync(() => {
+    const current = { ...team(10, 'Débutants'), chatId: 3, chatActif: true };
+    open([current]); button('Modifier l’équipe').click(); tick(); fixture.detectChanges();
+    const modal = document.querySelector('app-team-edit-modal')!;
+    const name = modal.querySelector<HTMLInputElement>('input')!;
+    const chat = modal.querySelector<HTMLInputElement>('[role="switch"]')!;
+    expect(chat.checked).toBeTrue();
+    fill(name, 'Brouillon');
+    chat.click(); tick(); fixture.detectChanges();
+    const confirmation = spyOn(window, 'confirm').and.returnValue(false);
+    button('Réinitialiser le chat').click();
+    expect(confirmation).toHaveBeenCalledWith(jasmine.stringMatching('définitivement supprimés'));
+    http.expectNone(request => request.method === 'DELETE');
+    confirmation.and.returnValue(true);
+    button('Réinitialiser le chat').click();
+    const reset = http.expectOne(`${base}/teams/activities/7/equipes/10/chat/3/messages`);
+    expect(reset.request.method).toBe('DELETE');
+    reset.flush({ ...current, chatId: 4 }); tick(); fixture.detectChanges();
+    expect(name.value).toBe('Brouillon');
+    expect(chat.checked).toBeFalse();
+    button('Enregistrer l’équipe').click();
+    const save = http.expectOne(`${base}/teams/activities/7/equipes/10`);
+    expect(save.request.body.chatActif).toBeFalse();
+    const updated = { ...current, chatId: 4, chatActif: false, nom: 'Brouillon' };
+    save.flush(updated); tick();
+    http.expectOne(`${base}/teams/activities/7`).flush(state([updated])); tick();
   }));
 
   it('modifie dans une modale et revient à l’équipe principale après suppression depuis cette modale', fakeAsync(() => {
@@ -279,7 +312,7 @@ describe('Équipes et options de la fiche activité', () => {
     open([]);
     expect(teamButtons().length).toBe(0);
     expect(fixture.nativeElement.textContent).toContain('Aucune équipe.');
-    expect(button('＋ Ajouter une équipe')).toBeDefined();
+    expect(buttonBySelector('.activity-add-team')).not.toBeNull();
     http.expectNone(request => request.url.endsWith('/events'));
   }));
 });

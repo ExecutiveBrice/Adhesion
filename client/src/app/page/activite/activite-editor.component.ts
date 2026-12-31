@@ -32,7 +32,6 @@ export class ActiviteEditorComponent implements OnInit, AfterViewInit, OnDestroy
   @Input() managedSections: ManagedSection[] = [];
   @Output() saved = new EventEmitter<Activite>();
   sections: (SectionConfiguration | ManagedSection)[] = [];
-  creatingTeam = false;
   selectedTeamId?: number;
   teams: Team[] = [];
   teamsBusy = false;
@@ -59,11 +58,10 @@ export class ActiviteEditorComponent implements OnInit, AfterViewInit, OnDestroy
   comparerSections(a?: SectionConfiguration | ManagedSection, b?: SectionConfiguration | ManagedSection) { return a?.id === b?.id; }
   selectTeam(id: number) {
     if (this.teamsBusy) return;
-    this.creatingTeam = false;
     this.selectedTeamId = id;
   }
-  addTeam() { if (!this.teamsBusy) this.creatingTeam = true; }
-  editTeam() { if (!this.teamsBusy && !this.creatingTeam && this.canEditSelectedTeam) this.teamManagement?.editSelectedTeam(); }
+  addTeam() { if (!this.teamsBusy) this.teamManagement?.createTeam(); }
+  editTeam() { if (!this.teamsBusy && this.canEditSelectedTeam) this.teamManagement?.editSelectedTeam(); }
   updateTeams(state: TeamState) {
     this.teams = state.equipes.filter(team => !team.archivee);
     if (!this.teams.some(team => team.id === this.selectedTeamId)) {

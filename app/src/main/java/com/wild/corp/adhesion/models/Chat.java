@@ -38,6 +38,9 @@ public class Chat {
     @Column(nullable = false, length = 100)
     private String nom;
 
+    @Column(nullable = false)
+    private boolean actif = true;
+
     @OneToMany(mappedBy = "chat", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<ChatPermission> permissions = new ArrayList<>();
 

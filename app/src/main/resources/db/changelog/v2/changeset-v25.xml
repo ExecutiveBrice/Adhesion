@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="v25-realign-parameter-identities" author="adhesion" dbms="postgresql">
+    <comment>Repair identity sequences after imports with explicit IDs for the parameter tables seeded at startup.</comment>
+    <sql splitStatements="false"><![CDATA[
+      DO $$
+      DECLARE
+        parameter_table regclass;
+        id_sequence regclass;
+        max_id bigint;
+        last_id bigint;
+        sequence_called boolean;
+      BEGIN
+        FOREACH parameter_table IN ARRAY ARRAY['paramboolean'::regclass, 'paramtext'::regclass, 'paramnumber'::regclass]
+        LOOP
+          EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE', parameter_table);
+          id_sequence := pg_get_serial_sequence(parameter_table::text, 'id');
+          IF id_sequence IS NULL THEN
+            CONTINUE;
+          END IF;
+
+          EXECUTE format('SELECT max(id) FROM %s', parameter_table) INTO max_id;
+          EXECUTE format('SELECT last_value, is_called FROM %s', id_sequence) INTO last_id, sequence_called;
+          IF last_id < max_id OR (last_id = max_id AND NOT sequence_called) THEN
+            EXECUTE format('ALTER SEQUENCE %s RESTART WITH %s', id_sequence, max_id + 1);
+          END IF;
+        END LOOP;
+      END $$;
+    ]]></sql>
+  </changeSet>
+</databaseChangeLog>

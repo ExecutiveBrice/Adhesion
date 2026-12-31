@@ -210,6 +210,24 @@ describe('Chat des activités', () => {
     expect(component.state(7).draft).toBe('Brouillon');
   }));
 
+  it('retire l’ancien chat et ses messages lorsqu’il est réinitialisé', fakeAsync(() => {
+    component.ngOnInit();
+    http.expectOne(url).flush([pilates]);
+    component.open(pilates);
+    tick(0);
+    http.expectOne(url + '/7/messages').flush([message(10)]);
+    http.expectOne(url + '/7/read').flush({ unreadCount: 0 });
+
+    tick(5000);
+    http.expectOne(url + '/7/messages?afterId=10').flush({}, { status: 404, statusText: 'Not Found' });
+    http.expectOne(url).flush([{ ...pilates, id: 20, unreadCount: 0 }]);
+    expect(component.activeRoom()).toBeUndefined();
+    expect(component.state(7).messages).toEqual([]);
+    expect(component.rooms().map(room => room.id)).toEqual([20]);
+    tick(5000);
+    http.expectNone(url + '/7/messages?afterId=10');
+  }));
+
   it('conserve les non lus des salons fermés et réessaie un accusé de lecture en échec', fakeAsync(() => {
     component.ngOnInit();
     http.expectOne(url).flush([pilates, yoga]);

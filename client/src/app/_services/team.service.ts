@@ -12,7 +12,9 @@ export interface TeamMemberDetails { personne: TeamPerson; naissance: string | n
   adresse: string | null; codePostal: string | null; ville: string | null;
   representant: { prenom: string; nom: string; email: string | null; telephone: string | null } | null; }
 export interface Team { id: number; activiteId: number; activiteNom: string; nom: string; description: string; archivee: boolean;
-  canManage: boolean; encadrants: number[]; referents: number[]; effectif: number[]; membres: number; principale?: boolean; }
+  canManage: boolean; encadrants: number[]; referents: number[]; effectif: number[]; membres: number; principale?: boolean;
+  chatId?: number | null; chatActif?: boolean; }
+export interface TeamEdit { id?: number; nom: string; description: string; encadrants: number[]; referents: number[]; chatActif: boolean; }
 export interface TeamState { equipes: Team[]; candidats: TeamPerson[]; intervenants: TeamPerson[]; }
 export interface TeamInvitation { id: number; adherentId: number; adhesionId: number | null; nom: string; selectionnee: boolean;
   prenom?: string | null; nomFamille?: string | null; equipes?: string[];
@@ -39,11 +41,14 @@ export class TeamService {
   }
   state(id: number) { return this.http.get<TeamState>(`${this.url}/activities/${id}`); }
   memberDetails(id: number, adhesionId: number) { return this.http.get<TeamMemberDetails>(`${this.url}/activities/${id}/adhesions/${adhesionId}`); }
-  save(id: number, team: { id?: number; nom: string; description: string; encadrants: number[]; referents: number[] }) {
+  save(id: number, team: TeamEdit) {
     const url = `${this.url}/activities/${id}/equipes`;
     return team.id ? this.http.put<Team>(`${url}/${team.id}`, team) : this.http.post<Team>(url, team);
   }
   archive(id: number, teamId: number) { return this.http.delete<void>(`${this.url}/activities/${id}/equipes/${teamId}`); }
+  resetChat(id: number, teamId: number, chatId: number) {
+    return this.http.delete<Team>(`${this.url}/activities/${id}/equipes/${teamId}/chat/${chatId}/messages`);
+  }
   roster(id: number, teamId: number, adhesions: number[]) {
     return this.http.put<Team>(`${this.url}/activities/${id}/equipes/${teamId}/effectif`, { adhesions });
   }
