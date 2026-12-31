@@ -42,7 +42,7 @@ export class ActiviteComponent implements OnInit {
 
   ngOnInit() {
     const roles: string[] = this.tokens.getUser().roles ?? [];
-    this.scopedToManagedSections = !roles.includes('ROLE_ADMIN') && !roles.includes('ROLE_SECRETAIRE');
+    this.scopedToManagedSections = !roles.includes('ROLE_ADMIN');
     this.route.paramMap.pipe(
       switchMap(params => {
         this.activite.set(undefined); this.error.set(''); this.loading.set(true);

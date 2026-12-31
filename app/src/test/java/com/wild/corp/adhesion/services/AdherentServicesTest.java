@@ -14,6 +14,7 @@ import com.wild.corp.adhesion.models.resources.AdherentLite;
 import com.wild.corp.adhesion.models.resources.Groupe;
 import com.wild.corp.adhesion.models.resources.Horaire;
 import com.wild.corp.adhesion.repository.AdherentRepository;
+import com.wild.corp.adhesion.repository.SectionRepository;
 import org.springframework.web.server.ResponseStatusException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
@@ -64,7 +65,7 @@ class AdherentServicesTest {
         ReflectionTestUtils.setField(adherentServices, "sectionRepository",
                 mock(com.wild.corp.adhesion.repository.SectionRepository.class));
 
-        var page = adherentServices.getPage("", "", "", PageRequest.of(0, 10));
+        var page = adherentServices.getPage("", "", "", PageRequest.of(0, 10), Set.of());
 
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getContent().get(0).getRoles())
@@ -95,19 +96,58 @@ class AdherentServicesTest {
         verifyNoInteractions(activites);
     }
 
+    @Test
+    void allowsASectionManagerToEditAnyProfileWithoutSigningForTheMember() {
+        authenticateAs("USER");
+        Adherent existing = existingAdherent();
+        AdherentRepository repository = repositoryFor(existing);
+        SectionRepository sections = mock(SectionRepository.class);
+        ReflectionTestUtils.setField(adherentServices, "sectionRepository", sections);
+        when(sections.existsByReferents_Username("actor@example.test")).thenReturn(true);
+        var actor = SecurityContextHolder.getContext().getAuthentication();
+        AdherentLite update = emailUpdate("alice@example.test");
+        update.setAccords(List.of(new Accord()));
+
+        existing.getAdhesions().add(new Adhesion());
+        boolean profileOnly = adherentServices.prepareProfileUpdate(actor, update);
+        AdherentLite saved = adherentServices.update(update, profileOnly);
+
+        assertThat(saved.getAdhesions()).isEmpty();
+        assertThat(update.getAccords()).isNull();
+        assertThat(existing.getNom()).isEqualTo("DUPONT");
+        assertThat(existing.getAccords()).isEmpty();
+        verify(repository).save(existing);
+    }
+
+    @Test
+    void limitsAnUnassignedUserToTheirHousehold() {
+        authenticateAs("USER");
+        AdherentRepository repository = repositoryFor(existingAdherent());
+        ReflectionTestUtils.setField(adherentServices, "sectionRepository", mock(SectionRepository.class));
+        var actor = SecurityContextHolder.getContext().getAuthentication();
+        AdherentLite update = emailUpdate("alice@example.test");
+
+        assertThatThrownBy(() -> adherentServices.prepareProfileUpdate(actor, update))
+                .isInstanceOf(AccessDeniedException.class);
+
+        when(repository.existsByIdAndTribu_Adherents_User_Username(42L, "actor@example.test")).thenReturn(true);
+        adherentServices.prepareProfileUpdate(actor, update);
+        assertThat(update.getAccords()).isEmpty();
+    }
+
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"USER", "MEMBRECA", "MODERATOR", "BUREAU", "ENCADRANT", "REFERENT_ACTIVITE", "COMPTABLE"})
+    @ValueSource(strings = {"USER", "MEMBRECA", "MODERATOR", "BUREAU", "ENCADRANT", "REFERENT_ACTIVITE", "COMPTABLE", "SECRETAIRE"})
     void refusesEmailChangesByOtherRolesBeforeChangingPersonalData(String role) {
         authenticateAs(role);
         Adherent existing = existingAdherent();
         AdherentRepository repository = repositoryFor(existing);
 
-        assertThatThrownBy(() -> adherentServices.update(emailUpdate("new@example.test")))
+        assertThatThrownBy(() -> adherentServices.update(emailUpdate("new@example.test"), false))
                 .isInstanceOf(AccessDeniedException.class);
 
         assertThat(existing.getUser().getUsername()).isEqualTo("alice@example.test");
@@ -118,18 +158,17 @@ class AdherentServicesTest {
     @Test
     void refusesEmailChangesWithoutAuthentication() {
         repositoryFor(existingAdherent());
-        assertThatThrownBy(() -> adherentServices.update(emailUpdate("new@example.test")))
+        assertThatThrownBy(() -> adherentServices.update(emailUpdate("new@example.test"), false))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"SECRETAIRE", "ADMIN"})
-    void allowsEmailChangesBySecretaryAndAdministrator(String role) {
-        authenticateAs(role);
+    @Test
+    void allowsEmailChangesByAnAdministrator() {
+        authenticateAs("ADMIN");
         Adherent existing = existingAdherent();
         AdherentRepository repository = repositoryFor(existing);
 
-        adherentServices.update(emailUpdate(" NEW@Example.Test "));
+        adherentServices.update(emailUpdate(" NEW@Example.Test "), false);
 
         assertThat(existing.getUser().getUsername()).isEqualTo("new@example.test");
         verify(repository).save(existing);
@@ -142,7 +181,7 @@ class AdherentServicesTest {
         Adherent existing = existingAdherent();
         repositoryFor(existing);
 
-        adherentServices.update(emailUpdate(email));
+        adherentServices.update(emailUpdate(email), false);
 
         assertThat(existing.getUser().getUsername()).isEqualTo("alice@example.test");
         assertThat(existing.getNom()).isEqualTo("DUPONT");
@@ -156,7 +195,7 @@ class AdherentServicesTest {
         AdherentLite update = emailUpdate("unused@example.test");
         update.setUser(null);
 
-        adherentServices.update(update);
+        adherentServices.update(update, false);
 
         assertThat(existing.getUser().getUsername()).isEqualTo("alice@example.test");
     }
@@ -241,10 +280,10 @@ class AdherentServicesTest {
         image.setEtat(false);
         update.setAccords(List.of(rgpd, image));
 
-        adherentServices.update(update);
+        adherentServices.update(update, false);
         // Replaying a form without IDs must not create duplicates or replace validated choices.
         image.setEtat(true);
-        adherentServices.update(update);
+        adherentServices.update(update, false);
 
         assertThat(existing.getAccords()).hasSize(2).allSatisfy(accord -> {
             assertThat(accord.getText()).isEqualTo("Texte officiel");
@@ -325,7 +364,7 @@ class AdherentServicesTest {
 
         AdherentLite update = completeUpdate();
         update.setAccords(List.of(rgpd, image));
-        adherentServices.update(update);
+        adherentServices.update(update, false);
         assertThat(existing.getCompletAdhesion()).isTrue();
         assertThat(image.getEtat()).isFalse();
     }

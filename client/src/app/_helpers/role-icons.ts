@@ -2,7 +2,7 @@ import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faCalculator,
   faKeyboard,
-  faUserShield,faUsersLine,faUserTie, faUserGear, faPeopleRoof, faStore,
+  faUserShield,faUsersLine,faUserTie, faPeopleRoof, faStore,
   faWrench
 } from '@fortawesome/free-solid-svg-icons';
 import { ERole } from '../models/eRole';
@@ -14,7 +14,6 @@ export interface RoleIcon {
 
 export const ROLE_ICONS: Partial<Record<ERole, RoleIcon>> = {
   [ERole.ROLE_ADMIN]: { icon: faUserShield, label: 'Administrateur du site' },
-  [ERole.ROLE_SECRETAIRE]: { icon: faUserGear, label: 'Secrétariat' },
   [ERole.ROLE_BUREAU]: { icon: faUsersLine, label: 'Bureau' },
   [ERole.ROLE_MEMBRECA]: { icon: faPeopleRoof, label: 'Membre du CA' },
   [ERole.ROLE_COMPTABLE]: { icon: faCalculator, label: 'Comptable' },

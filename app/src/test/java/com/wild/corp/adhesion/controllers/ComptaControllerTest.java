@@ -5,6 +5,8 @@ import com.wild.corp.adhesion.services.UserDetailsService;
 import com.wild.corp.adhesion.models.ComptaActivite;
 import com.wild.corp.adhesion.models.resources.ComptaPeriode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -90,13 +92,23 @@ class ComptaControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
-    void deniesAccountingToAnOrdinaryUser() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"USER", "ADMIN", "BUREAU", "MEMBRECA"})
+    void deniesAccountingReadsAndWritesWithoutTheAccountantRole(String role) throws Exception {
+        var nonAccountant = user("membre").roles(role);
         for (String path : List.of("/compta/getAll", "/compta/periode")) {
             mvc.perform(get(path).param("dateDebutPeriode", "2026-09-01")
-                            .param("dateFinPeriode", "2026-09-30").with(user("adherent").roles("USER")))
+                            .param("dateFinPeriode", "2026-09-30").with(nonAccountant))
                     .andExpect(status().isForbidden());
         }
+        mvc.perform(post("/compta/adhesions/7/paiements").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"id\":8,\"montant\":15,\"dateReglement\":\"2026-09-30\",\"typeReglement\":\"CB\"}")
+                        .with(nonAccountant))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/compta/adhesions/7/paiements/8").with(nonAccountant))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/compta/adhesions/7/rapprochement").param("rapprochement", "true").with(nonAccountant))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
 
@@ -115,17 +127,6 @@ class ComptaControllerTest {
     }
 
     @Test
-    void rejectsOrdinaryUserPaymentWrites() throws Exception {
-        mvc.perform(post("/compta/adhesions/7/paiements").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"id\":8,\"montant\":15,\"dateReglement\":\"2026-09-30\",\"typeReglement\":\"CB\"}")
-                        .with(user("adherent").roles("USER")))
-                .andExpect(status().isForbidden());
-        mvc.perform(delete("/compta/adhesions/7/paiements/8").with(user("adherent").roles("USER")))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(service);
-    }
-
-    @Test
     void letsAnAccountantSaveBothReconciliationChoicesWithAnAuditIdentity() throws Exception {
         for (boolean value : List.of(true, false)) {
             mvc.perform(put("/compta/adhesions/7/rapprochement").param("rapprochement", String.valueOf(value))
@@ -136,15 +137,12 @@ class ComptaControllerTest {
     }
 
     @Test
-    void rejectsMissingInvalidAndUnauthorizedReconciliationWrites() throws Exception {
+    void rejectsMissingAndInvalidReconciliationWrites() throws Exception {
         mvc.perform(put("/compta/adhesions/7/rapprochement").with(user("comptable").roles("COMPTABLE")))
                 .andExpect(status().isBadRequest());
         mvc.perform(put("/compta/adhesions/7/rapprochement").param("rapprochement", "invalid")
                         .with(user("comptable").roles("COMPTABLE")))
                 .andExpect(status().isBadRequest());
-        mvc.perform(put("/compta/adhesions/7/rapprochement").param("rapprochement", "true")
-                        .with(user("adherent").roles("USER")))
-                .andExpect(status().isForbidden());
         verifyNoInteractions(service);
     }
 

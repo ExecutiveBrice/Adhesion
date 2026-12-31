@@ -15,7 +15,7 @@ export class AdherentFlat {
   adhesions!: string
   lieuNaissance!: string;
   naissance!: string;
-  tribuId!: number;
+  tribuId!: string | null;
   roles!: ERole[];
   referentSection!: boolean;
   referentActivite!: boolean;

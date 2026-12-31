@@ -458,14 +458,14 @@ describe('Matériel et emprunts', () => {
     expect(component.materielsFiltres.map(m => m.id)).toEqual([5]);
   });
 
-  for (const role of ['ROLE_ADMIN', 'ROLE_MEMBRECA', 'ROLE_SECRETAIRE', 'ROLE_LOGISTIQUE', 'ROLE_REFERENT']) {
+  for (const role of ['ROLE_ADMIN', 'ROLE_MEMBRECA', 'ROLE_LOGISTIQUE', 'ROLE_REFERENT']) {
     it(`ouvre la création d’événement pour ${role}`, async () => {
       storage.getUser.and.returnValue({ id: 3, roles: [role] });
       const reference = { componentInstance: {}, result: Promise.resolve([disponible]) };
       const open = TestBed.inject(NgbModal).open as jasmine.Spy;
       open.and.returnValue(reference);
       const component = afficher();
-      if (role === 'ROLE_SECRETAIRE' || role === 'ROLE_REFERENT') {
+      if (role === 'ROLE_REFERENT') {
         expect(fixture.nativeElement.querySelector('[aria-label="Journal d’emprunt de Vidéoprojecteur"]')).toBeNull();
         component.historique(disponible);
         expect(open).not.toHaveBeenCalled();

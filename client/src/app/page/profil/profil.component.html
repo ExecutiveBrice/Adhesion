@@ -6,7 +6,7 @@
     <div class="alert alert-warning" role="alert">{{ erreur }}</div>
     <button type="button" class="btn btn-outline-primary" (click)="chargerProfil()">Réessayer</button>
   } @else if (adherent && tribu) {
-    @if (canBrowseTribe && !nouveau) {
+    @if (!nouveau && tribu.uuid) {
       <nav class="mb-3" aria-label="Membres de la tribu">
         <h2 class="h6">Membres de la tribu</h2>
         <div class="d-flex flex-wrap gap-2">
@@ -21,7 +21,8 @@
       </nav>
     }
     @for (profil of [adherent]; track profil.id) {
-      <app-user [adherent]="profil" [tribu]="tribu" [isRepresentant]="false" [pageMode]="true"></app-user>
+      <app-user [adherent]="profil" [tribu]="tribu" [isRepresentant]="false" [pageMode]="true"
+                [profilTiers]="profilTiers" [sectionIds]="sectionIds"></app-user>
     }
   }
 </section>

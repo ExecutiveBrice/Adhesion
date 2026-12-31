@@ -28,13 +28,15 @@
                 </li>
               }
               @if (showProf || showReferent) {
-                <li class="nav-item"><a class="nav-link" routerLinkActive="active" routerLink="pointage" title="Pointage des événements">
+                <li class="nav-item"><a class="nav-link" routerLinkActive="active" routerLink="pointage"
+                    aria-label="Pointage des événements" title="Pointage des événements">
                   <fa-icon [icon]="faCalendarDays" aria-hidden="true"></fa-icon><span class="nav-label">Pointage</span>
                 </a></li>
               }
-              @if (showSecretaire) {
-                <li class="nav-item"><a class="nav-link" routerLinkActive="active" routerLink="pointage-secretariat" title="Pointage des événements">
-                  <fa-icon [icon]="faCalendarDays" aria-hidden="true"></fa-icon><span class="nav-label">Pointage secrétariat</span>
+              @if (showManagedSections) {
+                <li class="nav-item"><a class="nav-link" routerLinkActive="active" routerLink="pointage-sections"
+                    aria-label="Pointage des sections" title="Pointage des sections">
+                  <fa-icon [icon]="faCalendarDays" aria-hidden="true"></fa-icon><span class="nav-label">Pointage des sections</span>
                 </a></li>
               }
               @if (showShopManager) {
@@ -53,7 +55,7 @@
                   </a>
                 </li>
               }
-              @if (showAdmin || showSecretaire || showManagedSections || showProf) {
+              @if (showManagedSections) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="activites" aria-label="Activités" title="Activités">
                     <fa-icon [icon]="faPersonRunning" aria-hidden="true"></fa-icon>
@@ -61,7 +63,7 @@
                   </a>
                 </li>
               }
-              @if (showAdmin || showSecretaire || showManagedSections) {
+              @if (showManagedSections) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="adherents" aria-label="Adhérents" title="Adhérents">
                     <fa-icon [icon]="faUsers" aria-hidden="true"></fa-icon>
@@ -69,7 +71,7 @@
                   </a>
                 </li>
               }
-              @if (showAdmin || showSecretaire || showManagedSections) {
+              @if (showManagedSections) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="adhesions" aria-label="Adhésions" title="Adhésions">
                     <fa-icon [icon]="faIdCard" aria-hidden="true"></fa-icon>
@@ -77,9 +79,9 @@
                   </a>
                 </li>
               }
-              @if ((showAdmin || showSecretaire) && isLoggedIn) {
+              @if (isLoggedIn && (showCommunication || showManagedSections)) {
                 <li class="nav-item">
-                  <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLink]="['/mail', 'listing']" aria-label="Mailing" title="Mailing">
+                  <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLink]="['/mail', showCommunication ? 'listing' : 'sections']" aria-label="Mailing" title="Mailing">
                     <fa-icon [icon]="faEnvelope" aria-hidden="true"></fa-icon>
                     <span class="nav-label">Mailing</span>
                   </a>
@@ -98,7 +100,7 @@
                   </a>
                 </li>
               }
-              @if (showAdmin || showSecretaire || showMembreCA || showBureau) {
+              @if (showMembreCA) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="reporting" aria-label="Reporting" title="Reporting">
                     <fa-icon [icon]="faChartColumn" aria-hidden="true"></fa-icon>
@@ -106,7 +108,7 @@
                   </a>
                 </li>
               }
-              @if (showAdmin || showComptable || showMembreCA || showBureau) {
+              @if (showComptable) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="compta" aria-label="Compta" title="Compta">
                     <fa-icon [icon]="faCalculator" aria-hidden="true"></fa-icon>
@@ -122,7 +124,7 @@
                   </a>
                 </li>
               }
-              @if (showMateriel) {
+              @if (showMembreCA || showManagedSections) {
                 <li class="nav-item">
                   <a class="nav-link" routerLinkActive="active" ariaCurrentWhenActive="page" routerLink="materiel" aria-label="Matériel" title="Matériel">
                     <fa-icon [icon]="faBoxOpen" aria-hidden="true"></fa-icon>

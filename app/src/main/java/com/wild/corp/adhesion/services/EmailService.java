@@ -131,12 +131,23 @@ public class EmailService {
 
 
 
-    public void singleMessage(List<String> destinataires, EmailContent mail, Adhesion adhesion, boolean attachement) {
+    public Historique sendSectionMessage(EmailContent mail, Long sectionId, String listing, List<String> recipients) {
+        int sent = 0;
+        for (String recipient : recipients) {
+            if (singleMessage(List.of(recipient), mail, null, false)) sent++;
+        }
+        String label = listing.length() > 255 ? listing.substring(0, 252) + "…" : listing;
+        Historique historique = new Historique(label, mail.getSubject(), recipients.size() - sent, sent, LocalDateTime.now());
+        historique.setSectionId(sectionId);
+        return historiqueRepository.save(historique);
+    }
+
+    public boolean singleMessage(List<String> destinataires, EmailContent mail, Adhesion adhesion, boolean attachement) {
         destinataires = destinataires.stream().filter(EmailService::isDeliverableAddress).toList();
-        if (destinataires.isEmpty()) return;
+        if (destinataires.isEmpty()) return false;
         if (!isMailSendingEnabled()) {
             log.info("L'envoi d'e-mails est désactivé dans les paramètres.");
-            return;
+            return false;
         }
 
         Properties prop = new Properties();
@@ -203,8 +214,10 @@ public class EmailService {
 
             CreateSmtpEmail response = api.sendTransacEmail(sendSmtpEmail);
             log.info(response.toString());
+            return true;
         } catch (Exception e) {
             log.warn("Exception occurred:- " + e.getMessage());
+            return false;
         }
 
     }

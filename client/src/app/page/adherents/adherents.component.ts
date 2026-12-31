@@ -2,17 +2,18 @@ import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdherentService } from '../../_services/adherent.service';
-import { Activite, ActiviteDropDown, Adherent } from 'src/app/models';
+import { ActiviteDropDown, Adherent } from 'src/app/models';
 import { faPen, faUsersRays, faSkull, faUsers, faEnvelope, faCircleXmark, faCloudDownloadAlt, faBook, faScaleBalanced, faPencilSquare, faSquarePlus, faSquareMinus, faCircleCheck, faUserPlus } from '@fortawesome/free-solid-svg-icons';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TokenStorageService } from 'src/app/_services/token-storage.service';
 import { Router } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, forkJoin, of } from 'rxjs';
 import { AuthService } from 'src/app/_services/auth.service';
 import { ParamService } from 'src/app/_services/param.service';
+import { ManagedSection, SectionManagementService } from 'src/app/_services/section-management.service';
 import { ExcelService } from 'src/app/_services/excel.service';
 import { FilterAdhesionByPipe } from 'src/app/_helpers/filterAdhesion.pipe';
-import { ActiviteService } from 'src/app/_services/activite.service';
+import { ActiviteCatalogue, ActiviteService } from 'src/app/_services/activite.service';
 import { ActiviteNm1 } from 'src/app/models/activiteNm1';
 import { TribuService } from 'src/app/_services/tribu.service';
 import { ToastService } from '../../_services/toast.service';
@@ -40,6 +41,7 @@ export class AdherentsComponent implements OnInit {
   private adherentService = inject(AdherentService);
   private tokenStorageService = inject(TokenStorageService);
   private modalService = inject(NgbModal);
+  private readonly sectionManagement = inject(SectionManagementService);
   paramService = inject(ParamService);
   router = inject(Router);
 
@@ -62,19 +64,22 @@ export class AdherentsComponent implements OnInit {
   searchTerm = '';
   activitySearchTerm = '';
   activityNm1SearchTerm = '';
-  private readonly searchChanges = new Subject<string>();
+  sections: Pick<ManagedSection, 'id' | 'nom'>[] = [];
+  managedSections: ManagedSection[] = [];
+  sectionFilter: number | 'managed' | null = null;
+  sectionFiltersLoading = true;
+  private readonly searchChanges = new Subject<void>();
   private readonly destroyRef = inject(DestroyRef);
+  private pageRequest?: Subscription;
 
   loadder:boolean=true
   errorMessage = '';
 
   type: string = 'Mineur';
   showAdmin: boolean = false;
-  showSecretaire: boolean = false;
-  scopedToManagedSections = false;
 
   activitesListe: ActiviteDropDown[] = [];
-  activites: Activite[] = []
+  activites: ActiviteCatalogue[] = []
 
 
   showError(message: string) {
@@ -86,38 +91,62 @@ export class AdherentsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.tokenStorageService.getUser().roles) {
-      this.showAdmin = this.tokenStorageService.getUser().roles.includes('ROLE_ADMIN');
-      this.showSecretaire = this.tokenStorageService.getUser().roles.includes('ROLE_SECRETAIRE');
-      this.scopedToManagedSections = !this.showAdmin && !this.showSecretaire;
-    } else {
-      this.router.navigate(['login']);
+    const roles = this.tokenStorageService.getUser().roles;
+    if (!roles) {
+      void this.router.navigate(['login']);
+      return;
     }
+    this.showAdmin = roles.includes('ROLE_ADMIN');
     this.searchChanges.pipe(
       debounceTime(350),
-      distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => this.getAdherents(true));
 
-    this.getAdherents();
-    if (!this.scopedToManagedSections) {
+    forkJoin({
+      managed: this.sectionManagement.sections().pipe(catchError(() => {
+        this.showError('Les sections confiées n’ont pas pu être chargées.');
+        return of([]);
+      })),
+      all: this.paramService.getSections().pipe(catchError(() => {
+        this.showError('La liste des sections n’a pas pu être chargée.');
+        return of([]);
+      }))
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ managed, all }) => {
+      this.managedSections = managed;
+      const sections = new Map<number, Pick<ManagedSection, 'id' | 'nom'>>();
+      for (const section of [...all, ...managed]) {
+        if (section.id != null) sections.set(section.id, { id: section.id, nom: section.nom });
+      }
+      this.sections = [...sections.values()];
+      this.sectionFilter = managed.length > 1 ? 'managed' : (managed[0]?.id ?? null);
+      this.sectionFiltersLoading = false;
+      this.getAdherents();
+    });
+
+    if (this.showAdmin) {
       this.activiteService.fillObjects(this.activites, this.activitesListe, undefined);
     }
   }
 
   getAdherents(resetPage: boolean = false) {
+    if (this.sectionFiltersLoading) return;
     if (resetPage) {
       this.page = 1;
     }
+    const sectionIds = this.sectionFilter === 'managed'
+      ? this.managedSections.map(section => section.id)
+      : this.sectionFilter === null ? [] : [this.sectionFilter];
+    this.pageRequest?.unsubscribe();
     this.loadder = true;
-    this.adherentService.getPage(
+    this.pageRequest = this.adherentService.getPage(
       this.page - 1,
       this.pageSize,
       this.searchTerm.trim(),
       this.activitySearchTerm.trim(),
       this.activityNm1SearchTerm.trim(),
-      this.scopedToManagedSections
-    ).subscribe({
+      !this.showAdmin,
+      sectionIds
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (data) => {
         this.adherents = data.content.sort((first, second) =>
           (first.nom || '').localeCompare(second.nom || '', 'fr', {sensitivity: 'base'}) ||
@@ -131,19 +160,26 @@ export class AdherentsComponent implements OnInit {
       error: (error) => {
         console.log(error);
         this.loadder = false;
+        if (error.status === 403) {
+          this.adherents = [];
+          this.totalElements = this.totalPages = 0;
+          void this.router.navigate(['/profil']);
+          return;
+        }
         this.showError(error.error?.message || error.message);
       }
     });
   }
 
-  onSearchChange(value: string) {
-    this.searchChanges.next(value.trim());
+  onSearchChange() {
+    this.searchChanges.next();
   }
 
   resetFilters() {
     this.searchTerm = '';
     this.activitySearchTerm = '';
     this.activityNm1SearchTerm = '';
+    this.sectionFilter = null;
     this.getAdherents(true);
   }
 

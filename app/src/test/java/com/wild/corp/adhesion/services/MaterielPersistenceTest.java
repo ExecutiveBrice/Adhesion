@@ -89,12 +89,11 @@ class MaterielPersistenceTest {
         Long lea = creerAdherent("Léa", "Dupont", ERole.ROLE_REFERENT);
         Long alex = creerAdherent("Alex", "Bernard", ERole.ROLE_REFERENT);
         Long membreCa = creerAdherent("Robin", "Robert", ERole.ROLE_MEMBRECA);
-        Long secretaire = creerAdherent("Claude", "Bodin", ERole.ROLE_SECRETAIRE);
         Long logistique = creerAdherent("Lou", "Rolland", ERole.ROLE_LOGISTIQUE);
         Long adherentOrdinaire = creerAdherent("Paul", "Moulin", ERole.ROLE_USER);
         assertThat(service.getOrganisateursEvenement()).extracting(OrganisateurEvenementResponse::id)
-                .containsExactly(alex, secretaire, lea, camille, membreCa, logistique);
-        for (String prenom : List.of("Alex", "Claude", "Léa", "Camille", "Robin", "Lou")) {
+                .containsExactly(alex, lea, camille, membreCa, logistique);
+        for (String prenom : List.of("Alex", "Léa", "Camille", "Robin", "Lou")) {
             assertThat(service.estOrganisateurAutorise(prenom + "@example.org")).isTrue();
         }
         assertThat(service.estOrganisateurAutorise("Paul@example.org")).isFalse();

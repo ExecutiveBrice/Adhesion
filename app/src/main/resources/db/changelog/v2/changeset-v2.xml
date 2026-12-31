@@ -30,4 +30,5 @@
   <include file="changeset-v24.xml" relativeToChangelogFile="true"/>
   <include file="changeset-v25.xml" relativeToChangelogFile="true"/>
   <include file="changeset-v26.xml" relativeToChangelogFile="true"/>
+  <include file="changeset-v27.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

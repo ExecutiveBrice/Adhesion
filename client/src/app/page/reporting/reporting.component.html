@@ -1,7 +1,7 @@
 <div class="container">
   @if (loader) {
     <div class="spinner-border text-info"></div>
-  } @else {
+  } @else if (canExport) {
     <div class="d-flex gap-2">
       <button class="btn btn-sm btn-primary" (click)="exportAsXLSX()">Extraction des adhérents</button>
       <button class="btn btn-sm btn-primary" (click)="exportAdhesionsAsXLSX()">Extraction des adhésions</button>

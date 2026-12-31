@@ -18,6 +18,12 @@ public interface AdherentRepository extends JpaRepository<Adherent, Long>, JpaSp
 
     Optional<Adherent> findByUserUsername(String username);
 
+    boolean existsByIdAndUser_Username(Long id, String username);
+
+    boolean existsByIdAndTribu_Adherents_User_Username(Long id, String username);
+
+    boolean existsByTribu_UuidAndUser_Username(java.util.UUID tribuUuid, String username);
+
     @Query("select distinct a from Adherent a where exists (select ad.id from Adhesion ad " +
             "where ad.adherent.tribu = a.tribu and a.tribu is not null " +
             "and ad.activite.section.id = :sectionId " +

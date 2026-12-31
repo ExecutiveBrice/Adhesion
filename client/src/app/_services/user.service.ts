@@ -26,22 +26,22 @@ export class UserService {
     return this.http.get<boolean>(API_URL + 'referentActivite');
   }
 
-  getSeancesDuJourPourLeSecretariat(date: string): Observable<SeanceDuJour[]> {
+  getSeancesDuJourPourLesSections(date: string): Observable<SeanceDuJour[]> {
     const params = new HttpParams().set('date', date);
-    return this.http.get<SeanceDuJour[]>(API_URL + 'secretariat/evenements', { params, responseType: 'json' });
+    return this.http.get<SeanceDuJour[]>(API_URL + 'sections/evenements', { params, responseType: 'json' });
   }
 
-  getPresencesPourLeSecretariat(seanceId: number): Observable<PresenceSeance[]> {
-    return this.http.get<PresenceSeance[]>(API_URL + 'secretariat/evenements/' + seanceId + '/presences', { responseType: 'json' });
+  getPresencesPourLesSections(seanceId: number): Observable<PresenceSeance[]> {
+    return this.http.get<PresenceSeance[]>(API_URL + 'sections/evenements/' + seanceId + '/presences', { responseType: 'json' });
   }
 
-  updatePresencePourLeSecretariat(seanceId: number, presenceId: number, presence: boolean): Observable<PresenceSeance> {
-    return this.http.patch<PresenceSeance>(API_URL + 'secretariat/evenements/' + seanceId + '/presences/' + presenceId,
+  updatePresencePourLesSections(seanceId: number, presenceId: number, presence: boolean): Observable<PresenceSeance> {
+    return this.http.patch<PresenceSeance>(API_URL + 'sections/evenements/' + seanceId + '/presences/' + presenceId,
       { presence }, { responseType: 'json' });
   }
 
-  updateCommentaireSeancePourLeSecretariat(seanceId: number, commentaire: string | null): Observable<SeanceDuJour> {
-    return this.http.patch<SeanceDuJour>(API_URL + 'secretariat/evenements/' + seanceId + '/commentaire',
+  updateCommentaireSeancePourLesSections(seanceId: number, commentaire: string | null): Observable<SeanceDuJour> {
+    return this.http.patch<SeanceDuJour>(API_URL + 'sections/evenements/' + seanceId + '/commentaire',
       { commentaire }, { responseType: 'json' });
   }
 

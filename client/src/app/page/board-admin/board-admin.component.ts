@@ -27,7 +27,7 @@ import { AdherentRecherche, AdherentSearchDropdownComponent } from '../../templa
 import { UtilisateurSelectionnable } from '../../models/utilisateurSelectionnable';
 
 type RoleUtilisateur = ERole.ROLE_ADMIN | ERole.ROLE_MEMBRECA | ERole.ROLE_BUREAU |
-  ERole.ROLE_SECRETAIRE | ERole.ROLE_COMPTABLE | ERole.ROLE_ENCADRANT | ERole.ROLE_LOGISTIQUE |
+  ERole.ROLE_COMPTABLE | ERole.ROLE_ENCADRANT | ERole.ROLE_LOGISTIQUE |
   ERole.ROLE_COMMUNICATION_GLOBAL | ERole.ROLE_RESPONSABLE_BOUTIQUE;
 
 
@@ -99,12 +99,10 @@ export class BoardAdminComponent implements OnInit {
   usersLite: UserLite[] = [];
   utilisateursImpersonnalisation: AdherentRecherche[] = [];
   utilisateursSelectionnables: UtilisateurSelectionnable[] = [];
-  candidatsReferentsParSection: Record<number, UtilisateurSelectionnable[]> = {};
   selectionsRoles: Record<RoleUtilisateur, UtilisateurSelectionnable[]> = {
     [ERole.ROLE_ADMIN]: [],
     [ERole.ROLE_MEMBRECA]: [],
     [ERole.ROLE_BUREAU]: [],
-    [ERole.ROLE_SECRETAIRE]: [],
     [ERole.ROLE_COMPTABLE]: [],
     [ERole.ROLE_ENCADRANT]: [],
     [ERole.ROLE_COMMUNICATION_GLOBAL]: [],
@@ -119,7 +117,6 @@ export class BoardAdminComponent implements OnInit {
     { code: ERole.ROLE_ADMIN, libelle: 'Administrateurs du site' },
     { code: ERole.ROLE_MEMBRECA, libelle: "Membres du CA de l’ALOD" },
     { code: ERole.ROLE_BUREAU, libelle: 'Membres du bureau de l’ALOD' },
-    { code: ERole.ROLE_SECRETAIRE, libelle: 'Secrétaires de l’ALOD' },
     { code: ERole.ROLE_COMPTABLE, libelle: 'Comptables de l’ALOD' },
     { code: ERole.ROLE_ENCADRANT, libelle: 'Encadrants de l’ALOD' },
     { code: ERole.ROLE_COMMUNICATION_GLOBAL, libelle: 'Communication globale' },
@@ -525,30 +522,18 @@ export class BoardAdminComponent implements OnInit {
     this.paramService.getSections().subscribe({
       next: sections => {
         this.sections = sections.map(section => ({ ...section, couleur: section.couleur || '#5CBBAF' }));
-        this.sections.forEach(section => {
-          if (section.id != null) {
-            this.paramService.getSectionReferentCandidates(section.id).subscribe({
-              next: candidats => this.candidatsReferentsParSection[section.id!] = candidats.map(candidat => ({
-                id: candidat.id,
-                prenom: '',
-                nom: candidat.nom
-              })),
-              error: () => this.sectionErreur = 'Les référents possibles n’ont pas pu être chargés.'
-            });
-          }
-        });
       },
       error: () => this.sectionErreur = 'La liste des sections n’a pas pu être chargée.'
     });
   }
 
-  referentsSelectionnes(section: SectionConfiguration): UtilisateurSelectionnable[] {
+  gestionnairesSelectionnes(section: SectionConfiguration): UtilisateurSelectionnable[] {
     const idsSelectionnes = new Set(section.referentUserIds ?? []);
-    return (this.candidatsReferentsParSection[section.id!] ?? [])
+    return this.utilisateursSelectionnables
       .filter(utilisateur => idsSelectionnes.has(utilisateur.id));
   }
 
-  modifierReferentsSection(section: SectionConfiguration, selection: UtilisateurSelectionnable[]): void {
+  modifierGestionnairesSection(section: SectionConfiguration, selection: UtilisateurSelectionnable[]): void {
     section.referentUserIds = selection.map(utilisateur => utilisateur.id);
   }
 

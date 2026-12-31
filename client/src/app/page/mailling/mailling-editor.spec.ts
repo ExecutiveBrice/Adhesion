@@ -54,7 +54,8 @@ describe('Mailing editor font size', () => {
     type(' Voici le message');
     document.execCommand('insertParagraph');
     type('Une deuxième ligne');
-    expect(component.content).toContain('Une deuxième ligne');
+    const savedMessage = new DOMParser().parseFromString(component.content, 'text/html');
+    expect(savedMessage.body.textContent).toContain('Une deuxième ligne');
     expect(editor.textContent).toContain('Amicalement');
     selection.removeAllRanges();
   });

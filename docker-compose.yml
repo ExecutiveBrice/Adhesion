@@ -22,7 +22,7 @@ services:
       # Keep these Angular route prefixes aligned with client/src/app/app.routes.ts.
       # Static files continue through the default router without path rewriting.
       - "traefik.http.routers.client_adhesion_spa.priority=1100"
-      - "traefik.http.routers.client_adhesion_spa.rule=Host(`adhesion.${DNS_NAME}`) && PathRegexp(`^/(publicites|profil|agenda|accueil|chat|mes-sections|boutique|login|resetPassword|inscription|adhesions|adherents|activites|admin|maintenance|reporting|profs|seances|seances-secretariat|mail)(/.*)?$`)"
+      - "traefik.http.routers.client_adhesion_spa.rule=Host(`adhesion.${DNS_NAME}`) && PathRegexp(`^/(publicites|profil|agenda|accueil|chat|mes-sections|boutique|login|resetPassword|inscription|adhesions|adherents|activites|admin|maintenance|reporting|profs|pointage|pointage-sections|pointage-secretariat|seances|seances-secretariat|mail)(/.*)?$`)"
       - "traefik.http.routers.client_adhesion_spa.entrypoints=websecure"
       - "traefik.http.routers.client_adhesion_spa.tls=true"
       - "traefik.http.routers.client_adhesion_spa.tls.certresolver=myresolver"

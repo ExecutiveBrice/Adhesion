@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+ xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="v27-suppression-role-secretaire" author="adhesion">
+    <sql>DELETE FROM chat_permissions WHERE role = 'ROLE_SECRETAIRE'</sql>
+    <sql>DELETE FROM user_role_names WHERE role_name = 'ROLE_SECRETAIRE'</sql>
+    <sql>ALTER TABLE user_role_names DROP CONSTRAINT IF EXISTS user_role_names_v2_role_name_check</sql>
+    <sql>ALTER TABLE user_role_names ADD CONSTRAINT user_role_names_v2_role_name_check CHECK (role_name IN (
+      'ROLE_USER', 'ROLE_BUREAU', 'ROLE_MEMBRECA', 'ROLE_ADMIN', 'ROLE_COMPTABLE', 'ROLE_ENCADRANT',
+      'ROLE_COMMUNICATION_GLOBAL', 'ROLE_RESPONSABLE_BOUTIQUE', 'ROLE_REFERENT', 'ROLE_LOGISTIQUE'))</sql>
+  </changeSet>
+  <changeSet id="v27-historique-mailing-section" author="adhesion">
+    <addColumn tableName="historique">
+      <column name="section_id" type="bigint">
+        <constraints foreignKeyName="fk_historique_section" references="sections(id)"/>
+      </column>
+    </addColumn>
+    <createIndex tableName="historique" indexName="idx_historique_section_date">
+      <column name="section_id"/>
+      <column name="date_envoi"/>
+    </createIndex>
+  </changeSet>
+</databaseChangeLog>

@@ -53,12 +53,13 @@ public class UserServices {
                 .toList();
     }
 
-    /** Returns every session planned on a given day for the secretariat view. */
-    public List<SeanceDuJourResponse> getSeancesDuJourForSecretary(LocalDate date) {
-        return seanceRepository.findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(
-                        date.atStartOfDay(), date.plusDays(1).atStartOfDay()).stream()
-                .map(SeanceDuJourResponse::from)
-                .toList();
+    public List<SeanceDuJourResponse> getSeancesDuJourForSections(LocalDate date, String username, boolean admin) {
+        var debut = date.atStartOfDay();
+        var fin = date.plusDays(1).atStartOfDay();
+        var seances = admin
+                ? seanceRepository.findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(debut, fin)
+                : seanceRepository.findByManagedSectionAndDate(username, debut, fin);
+        return seances.stream().map(SeanceDuJourResponse::from).toList();
     }
 
 

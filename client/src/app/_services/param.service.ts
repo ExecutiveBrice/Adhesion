@@ -1,9 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient} from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { TacheSeanceConfiguration } from '../models/responsabiliteSeance';
 import { AgendaGoogleConfiguration, ParamBoolean, ParamNumber, ParamText, SalleConfiguration, ChatConfiguration, SectionConfiguration } from '../models';
+import { SectionManagementService } from './section-management.service';
 
 const API_URL = environment.server+'/param/';
 
@@ -12,6 +13,7 @@ const API_URL = environment.server+'/param/';
 })
 export class ParamService {
   private http = inject(HttpClient);
+  private readonly sectionManagement = inject(SectionManagementService);
 
 
   getAllText(): Observable<ParamText[]> {
@@ -83,7 +85,8 @@ export class ParamService {
   }
 
   updateSection(section: SectionConfiguration): Observable<SectionConfiguration> {
-    return this.http.put<SectionConfiguration>(API_URL + 'sections/' + section.id, section, { responseType: 'json' });
+    return this.http.put<SectionConfiguration>(API_URL + 'sections/' + section.id, section, { responseType: 'json' })
+      .pipe(tap(() => this.sectionManagement.notifyAssignmentsChanged()));
   }
 
   getChats(): Observable<ChatConfiguration[]> {

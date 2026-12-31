@@ -1,5 +1,6 @@
 package com.wild.corp.adhesion.controllers;
 
+import com.wild.corp.adhesion.security.SectionAccess;
 import com.wild.corp.adhesion.services.ReportingService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -14,31 +15,29 @@ import java.time.LocalDate;
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/reporting")
+@PreAuthorize("hasRole('MEMBRECA')")
 public class ReportingController {
 
 	@Autowired
 	ReportingService reportingService;
 
 	@GetMapping("/adhesionsExport")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN', 'COMPTABLE')")
+	@PreAuthorize("hasRole('MEMBRECA') and " + SectionAccess.HAS_ASSIGNMENT)
 	public ResponseEntity<?> getAdhesionsExport() {
 		return ResponseEntity.ok(reportingService.getAdhesionsExport());
 	}
 
 	@GetMapping("/getAllBasket")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN', 'COMPTABLE')")
 	public ResponseEntity<?> getAllBasket() {
 		return ResponseEntity.ok(reportingService.getAllActiviteBasket());
 	}
 
 	@GetMapping("/getAllGeneral")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN', 'COMPTABLE')")
 	public ResponseEntity<?> getAllGeneral() {
 		return ResponseEntity.ok(reportingService.getAllActiviteGeneral());
 	}
 
 	@GetMapping("/getAllAdhesions")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN', 'COMPTABLE')")
 	public ResponseEntity<?> getAllAdhesions() {
 		LocalDate debut = LocalDate.of(2026,05,01);
 

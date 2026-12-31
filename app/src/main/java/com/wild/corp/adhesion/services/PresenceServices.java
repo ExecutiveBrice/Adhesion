@@ -6,7 +6,9 @@ import com.wild.corp.adhesion.repository.PresenceRepository;
 import com.wild.corp.adhesion.repository.SeanceRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -60,35 +62,22 @@ public class PresenceServices {
     }
 
     public List<PresenceSeanceResponse> getPresences(Long seanceId, String username) {
-        getSeanceForManager(seanceId, username);
-        return getPresences(seanceId);
+        return getPresencesForSession(getSeanceForManager(seanceId, username));
     }
 
-    public List<PresenceSeanceResponse> getPresencesForSecretary(Long seanceId) {
-        getSeance(seanceId);
-        return getPresences(seanceId);
-    }
-
-    private List<PresenceSeanceResponse> getPresences(Long seanceId) {
-        return presenceRepository.findBySeance_IdOrderByAdhesion_Adherent_NomAscAdhesion_Adherent_PrenomAsc(seanceId)
+    public List<PresenceSeanceResponse> getPresencesForSession(Seance seance) {
+        return presenceRepository.findBySeance_IdOrderByAdhesion_Adherent_NomAscAdhesion_Adherent_PrenomAsc(seance.getId())
                 .stream().map(PresenceSeanceResponse::from).toList();
     }
 
     public PresenceSeanceResponse updatePresence(Long seanceId, Long presenceId, boolean present, String username) {
-        getSeanceForManager(seanceId, username);
-        Presence presence = presenceRepository.findById(presenceId)
-                .filter(value -> value.getSeance() != null && seanceId.equals(value.getSeance().getId()))
-                .orElseThrow(() -> new IllegalArgumentException("Présence introuvable"));
-        presence.setPresence(present);
-        presence.setDateModification(LocalDate.now());
-        return PresenceSeanceResponse.from(presence);
+        return updatePresenceForSession(getSeanceForManager(seanceId, username), presenceId, present);
     }
 
-    public PresenceSeanceResponse updatePresenceForSecretary(Long seanceId, Long presenceId, boolean present) {
-        getSeance(seanceId);
+    public PresenceSeanceResponse updatePresenceForSession(Seance seance, Long presenceId, boolean present) {
         Presence presence = presenceRepository.findById(presenceId)
-                .filter(value -> value.getSeance() != null && seanceId.equals(value.getSeance().getId()))
-                .orElseThrow(() -> new IllegalArgumentException("Présence introuvable"));
+                .filter(value -> value.getSeance() != null && seance.getId().equals(value.getSeance().getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Présence introuvable"));
         presence.setPresence(present);
         presence.setDateModification(LocalDate.now());
         return PresenceSeanceResponse.from(presence);
@@ -96,11 +85,6 @@ public class PresenceServices {
 
     private Seance getSeanceForManager(Long seanceId, String username) {
         return seanceRepository.findByIdAndManagerUsername(seanceId, username)
-                .orElseThrow(() -> new IllegalArgumentException("Événement introuvable"));
-    }
-
-    private Seance getSeance(Long seanceId) {
-        return seanceRepository.findById(seanceId)
                 .orElseThrow(() -> new IllegalArgumentException("Événement introuvable"));
     }
 

@@ -63,6 +63,34 @@ class ChatServiceTest {
         forbidden(() -> service.history("alice", 8L, null, null));
     }
 
+    @Test
+    void sectionManagersCanReadAndWriteActivityAndActiveTeamChatsUntilTheirAssignmentIsRevoked() {
+        Chat activityChat = room(ChatTarget.ACTIVITE, 8L, 30L);
+        Section section = activityChat.getActivite().getSection();
+        section.getReferents().add(user);
+        Chat teamChat = room(ChatTarget.EQUIPE, 9L, 40L);
+        teamChat.getEquipe().setActivite(activityChat.getActivite());
+        Chat otherTeam = room(ChatTarget.EQUIPE, 10L, 41L);
+        when(chats.findAllByOrderByNomAsc()).thenReturn(List.of(activityChat, teamChat, otherTeam));
+        when(chats.findById(8L)).thenReturn(Optional.of(activityChat));
+        when(chats.findById(9L)).thenReturn(Optional.of(teamChat));
+        when(chats.findById(10L)).thenReturn(Optional.of(otherTeam));
+        when(reads.unreadCounts(eq(4L), anyList())).thenReturn(java.util.Map.of());
+
+        assertThat(service.rooms("alice")).extracting(ChatService.Room::id).containsExactly(8L, 9L);
+        assertThat(service.history("alice", 9L, null, null)).isEmpty();
+        assertThat(service.send("alice", 8L, "Bonjour").senderRole()).isEqualTo("REFERENT_SECTION");
+        assertThat(service.send("alice", 9L, "Bonjour").senderRole()).isEqualTo("REFERENT_SECTION");
+        forbidden(() -> service.history("alice", 10L, null, null));
+
+        teamChat.setActif(false);
+        forbidden(() -> service.history("alice", 9L, null, null));
+        teamChat.setActif(true);
+        section.getReferents().clear();
+        forbidden(() -> service.send("alice", 9L, "Bonjour"));
+        forbidden(() -> service.history("alice", 8L, null, null));
+    }
+
     @ParameterizedTest
     @EnumSource(ERole.class)
     void allExplicitRolePermissionsAreIndependentOfLinksIncludingMemberAndReferentRoles(ERole role) {
@@ -95,7 +123,7 @@ class ChatServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ERole.class, names = {"ROLE_ADMIN", "ROLE_BUREAU", "ROLE_MEMBRECA", "ROLE_SECRETAIRE", "ROLE_ENCADRANT"})
+    @EnumSource(value = ERole.class, names = {"ROLE_ADMIN", "ROLE_BUREAU", "ROLE_MEMBRECA", "ROLE_ENCADRANT"})
     void rolesAloneNeverGrantAccessToUnrelatedChats(ERole role) {
         user.setRoles(Set.of(role));
         for (ChatTarget target : ChatTarget.values()) {

@@ -125,7 +125,7 @@
       <h2 ngbAccordionHeader>
         <button ngbAccordionButton>
           <span class="admin-section-icon" aria-hidden="true"><fa-icon [icon]="faLayerGroup"></fa-icon></span>
-          <span class="admin-section-heading"><span>Sections</span><small>Répertoriez les sections de l’association.</small></span>
+          <span class="admin-section-heading"><span>Sections</span><small>Configurez les sections et leurs gestionnaires.</small></span>
           <span class="badge rounded-pill text-bg-light ms-auto me-2">{{sections.length}}</span>
         </button>
       </h2>
@@ -145,7 +145,14 @@
                     <div class="col-12 col-md"><label class="form-label" [for]="'sectionNom' + index">Nom</label><input [id]="'sectionNom' + index" type="text" class="form-control" maxlength="100" [(ngModel)]="section.nom"></div>
                     <div class="col-12 col-md-4"><label class="form-label" [for]="'sectionType' + index">Type</label><select [id]="'sectionType' + index" class="form-select" [(ngModel)]="section.type"><option value="NON_COMPETITIVE">Non compétitive</option><option value="COMPETITION">Competition</option></select></div>
                     <div class="col-6 col-md-2"><label class="form-label" [for]="'sectionCouleur' + index">Couleur agenda</label><input [id]="'sectionCouleur' + index" type="color" class="form-control form-control-color w-100" [(ngModel)]="section.couleur" [title]="'Couleur des événements de ' + section.nom"></div>
-                    <div class="col-12"><span class="form-label d-block">Référents de cette section</span><app-user-checkbox-dropdown [utilisateurs]="candidatsReferentsParSection[section.id!] ?? []" [selection]="referentsSelectionnes(section)" libelle="Référents de cette section" [disabled]="sectionEnregistrement || !candidatsReferentsParSection[section.id!]" menuContainer="body" (selectionChange)="modifierReferentsSection(section, $event)"></app-user-checkbox-dropdown><small class="d-block text-body-secondary">Membres des tribus ayant une adhésion dans cette section, hors annulation et liste d’attente.</small></div>
+                    <div class="col-12">
+                      <span class="form-label d-block">Gestionnaires de cette section</span>
+                      <app-user-checkbox-dropdown [utilisateurs]="utilisateursSelectionnables"
+                        [selection]="gestionnairesSelectionnes(section)" libelle="Gestionnaires de cette section"
+                        [disabled]="sectionEnregistrement || !utilisateursSelectionnables.length" menuContainer="body"
+                        (selectionChange)="modifierGestionnairesSection(section, $event)">
+                      </app-user-checkbox-dropdown>
+                    </div>
                   } @else {
                     <div class="col"><span class="d-inline-block rounded-circle me-2" style="width: 1rem; height: 1rem" [style.background-color]="section.couleur" aria-hidden="true"></span><span class="fw-semibold">{{section.nom}}</span></div><div class="col-auto"><span class="badge" [ngClass]="section.type === 'COMPETITION' ? 'text-bg-primary' : 'text-bg-secondary'">{{section.type === 'COMPETITION' ? 'Competition' : 'Non compétitive'}}</span></div>
                   }

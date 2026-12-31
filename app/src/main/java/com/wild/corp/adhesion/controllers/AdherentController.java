@@ -1,5 +1,6 @@
 package com.wild.corp.adhesion.controllers;
 
+import com.wild.corp.adhesion.security.SectionAccess;
 import com.wild.corp.adhesion.models.Adherent;
 import com.wild.corp.adhesion.models.ERole;
 import com.wild.corp.adhesion.models.resources.AdherentLite;
@@ -22,7 +23,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Set;
 
 
 @CrossOrigin(origins = "*", maxAge = 3600)
@@ -89,8 +91,9 @@ public class AdherentController {
 
 
     @PostMapping("/update")
-    @PreAuthorize("hasAnyRole('USER', 'SECRETAIRE', 'MEMBRECA', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('USER', 'MEMBRECA', 'ADMIN') or (" + SectionAccess.HAS_ASSIGNMENT + ")")
     public ResponseEntity<?> update(Authentication principal, @RequestBody AdherentLite adherent) {
+        boolean profileOnly = adherentServices.prepareProfileUpdate(principal, adherent);
 
         if(adherent.getId() == null){
             log.info("newAdherentDansTribu by " + principal.getName() + " for adherent " + adherent.getPrenom());
@@ -101,15 +104,13 @@ public class AdherentController {
             return ResponseEntity.ok(newAdherent);
         }else {
             log.info("update by " + principal.getName() + " for adherent id " + adherent.getId());
-            adherentServices.addModification(principal.getName(), adherent.getId(), "Mise à jour des données personnelles de l'adhérent");
-
-            AdherentLite adh = null;
+            AdherentLite adh;
             try {
-                adh = adherentServices.update(adherent);
+                adh = adherentServices.update(adherent, profileOnly);
             } catch (AccessDeniedException exception) {
                 throw exception;
             } catch (Exception p) {
-                if (p.getMessage().contains("duplicate key value violates unique constraint")) {
+                if (p.getMessage() != null && p.getMessage().contains("duplicate key value violates unique constraint")) {
 
                     return ResponseEntity.status(HttpStatus.CONFLICT).body("duplicate key value violates unique constraint");
                 }else{
@@ -117,7 +118,7 @@ public class AdherentController {
                 }
             }
 
-
+            adherentServices.addModification(principal.getName(), adherent.getId(), "Mise à jour des données personnelles de l'adhérent");
             return ResponseEntity.ok(adh);
         }
     }
@@ -130,7 +131,7 @@ public class AdherentController {
     }
 
     @GetMapping("/all")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getAll(Authentication principal) {
         log.info("getAll by " + principal.getName());
         return ResponseEntity.ok(adherentServices.getAll());
@@ -145,21 +146,22 @@ public class AdherentController {
     }
 
     @GetMapping("/allFlat")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getAllFlat(Authentication principal) {
         log.info("getAllFlat by " + principal.getName());
         return ResponseEntity.ok(adherentServices.getAllFlat());
     }
 
     @GetMapping("/page")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getPage(Authentication principal,
                                      @RequestParam(defaultValue = "") String search,
                                      @RequestParam(defaultValue = "") String activite,
                                      @RequestParam(defaultValue = "") String activiteNm1,
+                                     @RequestParam(defaultValue = "") Set<Long> sectionIds,
                                      @PageableDefault(size = 20, sort = {"nom", "prenom"}) Pageable pageable) {
         log.info("getPage by " + principal.getName());
-        return ResponseEntity.ok(adherentServices.getPage(search, activite, activiteNm1, pageable));
+        return ResponseEntity.ok(adherentServices.getPage(search, activite, activiteNm1, pageable, sectionIds));
     }
 
     @GetMapping("/managed/page")
@@ -168,27 +170,28 @@ public class AdherentController {
                                             @RequestParam(defaultValue = "") String search,
                                             @RequestParam(defaultValue = "") String activite,
                                             @RequestParam(defaultValue = "") String activiteNm1,
+                                            @RequestParam(defaultValue = "") Set<Long> sectionIds,
                                             @PageableDefault(size = 20, sort = {"nom", "prenom"}) Pageable pageable) {
-        var sectionIds = sectionRepository.findManagedByUsername(principal.getName()).stream()
-                .map(section -> section.getId()).collect(java.util.stream.Collectors.toSet());
-        if (sectionIds.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!sectionRepository.existsByReferents_Username(principal.getName())) {
+            throw new AccessDeniedException("Aucune section ne vous est confiée");
+        }
         return ResponseEntity.ok(adherentServices.getPage(search, activite, activiteNm1, pageable, sectionIds));
     }
     @GetMapping("/allExportLite")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getAllExportLite(Authentication principal) {
         log.info("getAllExportLite by " + principal.getName());
         return ResponseEntity.ok(adherentServices.getAllExportFlat());
     }
     @GetMapping("/allLite")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getAllLite(Authentication principal) {
         log.info("getAllLite by " + principal.getName());
         return ResponseEntity.ok(adherentServices.getAll());
     }
 
     @GetMapping("/allId")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getAllId(Authentication principal) {
         log.info("getAllId by " + principal.getName());
         return ResponseEntity.ok(adherentServices.getAllId());
@@ -202,14 +205,20 @@ public class AdherentController {
     }
 
     @GetMapping("/getById")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
-    public ResponseEntity<Adherent> getById(Authentication principal, @PathParam("adherentId") Long adherentId) {
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
+    public ResponseEntity<Adherent> getById(Authentication principal, @RequestParam Long adherentId) {
         log.info("getById by " + principal.getName() + " for adherent id " + adherentId);
         return ResponseEntity.ok(adherentServices.getById(adherentId));
     }
 
+    @GetMapping("/managed/profile")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
+    public ResponseEntity<Adherent> getEditableProfile(@RequestParam Long adherentId) {
+        return ResponseEntity.ok(adherentServices.getById(adherentId));
+    }
+
     @GetMapping("/getByRole")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT + " and hasAnyRole('MODERATOR', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<?> getByRole(Authentication principal, @RequestParam("role") ERole role) {
         log.info("getByRole by " + principal.getName() + " for role " + role);
         return ResponseEntity.ok(adherentServices.getByRole(role));
@@ -217,7 +226,7 @@ public class AdherentController {
 
 
     @GetMapping("/addAccord")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> addAccord(Authentication principal, @PathParam("adherentId") Long adherentId, @PathParam("nomAccord") String nomAccord) {
         log.info("addAccord by " + principal.getName() + " " + nomAccord + " for adherent id " + adherentId);
         adherentServices.addModification(principal.getName(), adherentId, "Ajout de l'accord " + nomAccord + " pour l'adhérent");
@@ -225,7 +234,7 @@ public class AdherentController {
     }
 
     @GetMapping("/removeAccord")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> removeAccord(Authentication principal, @PathParam("adherentId") Long adherentId, @PathParam("nomAccord") String nomAccord) {
         log.info("removeAccord by " + principal.getName() + " " + nomAccord + " for adherent id " + adherentId);
         adherentServices.addModification(principal.getName(), adherentId, "Suppression de l'accord " + nomAccord + " pour l'adhérent");

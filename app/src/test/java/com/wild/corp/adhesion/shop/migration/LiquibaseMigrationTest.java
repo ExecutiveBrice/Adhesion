@@ -138,6 +138,35 @@ class LiquibaseMigrationTest {
     }
 
     @Test
+    void removesSecretaryGrantsAndPreservesExistingMailAndChatHistory() throws Exception {
+        var source = database();
+        isolatePostgres(source);
+        var jdbc = new JdbcTemplate(source);
+        jdbc.execute("CREATE TABLE user_role_names (user_id bigint, role_name varchar(32), PRIMARY KEY (user_id, role_name))");
+        jdbc.execute("CREATE TABLE chat_permissions (chat_id bigint, role varchar(32))");
+        jdbc.execute("CREATE TABLE chat_messages (id bigint PRIMARY KEY, sender_role varchar(20))");
+        jdbc.execute("CREATE TABLE sections (id bigint PRIMARY KEY)");
+        jdbc.execute("CREATE TABLE section_referents (section_id bigint, user_id bigint)");
+        jdbc.execute("CREATE TABLE historique (id bigint PRIMARY KEY, date_envoi timestamp)");
+        jdbc.execute("INSERT INTO user_role_names VALUES (1, 'ROLE_SECRETAIRE'), (1, 'ROLE_USER')");
+        jdbc.execute("INSERT INTO chat_permissions VALUES (2, 'ROLE_SECRETAIRE'), (2, 'ROLE_USER')");
+        jdbc.execute("INSERT INTO chat_messages VALUES (3, 'SECRETAIRE')");
+        jdbc.execute("INSERT INTO sections VALUES (4)");
+        jdbc.execute("INSERT INTO section_referents VALUES (4, 1)");
+        jdbc.execute("INSERT INTO historique VALUES (5, CURRENT_TIMESTAMP)");
+
+        migrate(source, "db/changelog/v2/changeset-v27.xml");
+        assertThat(jdbc.queryForList("SELECT role_name FROM user_role_names", String.class)).containsExactly("ROLE_USER");
+        assertThat(jdbc.queryForList("SELECT role FROM chat_permissions", String.class)).containsExactly("ROLE_USER");
+        assertThat(jdbc.queryForObject("SELECT sender_role FROM chat_messages WHERE id = 3", String.class)).isEqualTo("SECRETAIRE");
+        assertThat(jdbc.queryForObject("SELECT user_id FROM section_referents WHERE section_id = 4", Long.class)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT section_id FROM historique WHERE id = 5", Long.class)).isNull();
+        jdbc.execute("INSERT INTO historique VALUES (6, CURRENT_TIMESTAMP, 4)");
+        assertThatThrownBy(() -> jdbc.execute("INSERT INTO user_role_names VALUES (1, 'ROLE_SECRETAIRE')"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
     void allowsModifiedEventsOnDatabasesWithTheHistoricalStateConstraint() throws Exception {
         var source = database();
         isolatePostgres(source);

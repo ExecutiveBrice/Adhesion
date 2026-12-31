@@ -25,7 +25,7 @@ import java.util.stream.Stream;
 public class MaterielServices {
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
     private static final Set<ERole> ROLES_ORGANISATEUR = Set.of(
-            ERole.ROLE_ADMIN, ERole.ROLE_MEMBRECA, ERole.ROLE_SECRETAIRE, ERole.ROLE_LOGISTIQUE, ERole.ROLE_REFERENT);
+            ERole.ROLE_ADMIN, ERole.ROLE_MEMBRECA, ERole.ROLE_LOGISTIQUE, ERole.ROLE_REFERENT);
     private final MaterielRepository materielRepository;
     private final ZonageRepository zonageRepository;
     private final UserRepository userRepository;

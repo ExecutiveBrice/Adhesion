@@ -2,12 +2,36 @@
   <ul ngbNav #mailingNav="ngbNav" [(activeId)]="activeTab" (activeIdChange)="onTabChange($event)"
       class="nav nav-tabs mailing-tabs" aria-label="Type de mailing">
     <li ngbNavItem="emails">
-      <button ngbNavLink>E-mails individuels</button>
+      <button ngbNavLink>{{ sectionMode ? 'Mailing des activités' : 'E-mails individuels' }}</button>
       <ng-template ngbNavContent>
         <div class="individual-layout">
           <section class="mailing-panel recipients-panel" aria-labelledby="recipients-title">
             <h2 id="recipients-title">Destinataires</h2>
-            @if (pageReady){
+            @if (sectionMode) {
+              @if (managedSections.length) {
+                <label for="mail-section" class="form-label">Section</label>
+                <select id="mail-section" class="form-select mb-3" [ngModel]="selectedSectionId"
+                        (ngModelChange)="selectSection($event)" [disabled]="inProgress">
+                  @for (section of managedSections; track section.id) {
+                    <option [ngValue]="section.id">{{ section.nom }}</option>
+                  }
+                </select>
+              }
+              @if (sectionLoading) {
+                <p role="status">Chargement…</p>
+              } @else if (sectionError) {
+                <p role="alert" class="text-danger">{{ sectionError }}</p>
+              } @else if (!sectionActivities.length) {
+                <p class="text-muted">Aucune activité pour la saison en cours dans cette section.</p>
+              }
+              @for (activity of sectionActivities; track activity.id) {
+                <label class="checkbox">
+                  <input type="checkbox" [checked]="selectedActivityIds.has(activity.id)" [disabled]="inProgress"
+                         (change)="selectActivity(activity.id, $any($event.target).checked)">
+                  <span>{{ activity.nom }} @if (activity.horaire) { · {{ activity.horaire }} }</span>
+                </label>
+              }
+            } @else if (pageReady) {
 
               <button type='button'
               class="btn btn-primary alod btn-independent" [attr.aria-expanded]="role_bouton" (click)="role_bouton = !role_bouton">Destinataires par rôle</button>
@@ -73,8 +97,10 @@
                        required minlength="10" maxlength="255" />
               </div>
               <angular-editor [config]="editorConfig" [(ngModel)]="content"></angular-editor>
-              <button type="button" (click)="envoiMail(subject)" [disabled]="inProgress" class="btn btn-primary send-message">
-                Envoyer ce message à la liste de diffusion
+              <button type="button" (click)="envoiMail(subject)"
+                      [disabled]="inProgress || (sectionMode && (sectionLoading || !selectedActivityIds.size))"
+                      class="btn btn-primary send-message">
+                {{ inProgress ? 'Envoi en cours…' : 'Envoyer ce message à la liste de diffusion' }}
               </button>
 
           </section>
@@ -115,6 +141,7 @@
         </div>
       </ng-template>
     </li>
+    @if (!sectionMode) {
     <li ngbNavItem="campaigns">
       <button ngbNavLink>Campagnes Brevo</button>
       <ng-template ngbNavContent>
@@ -188,6 +215,7 @@
         </div>
       </ng-template>
     </li>
+    }
   </ul>
   <div [ngbNavOutlet]="mailingNav" class="mailing-tab-content"></div>
 </div>

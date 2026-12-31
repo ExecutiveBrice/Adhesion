@@ -1,10 +1,12 @@
+import { COMPETITION_ADHESION_STATUSES, GENERAL_ADHESION_STATUSES } from '../../models/adhesion-statuses';
+import { Observable } from 'rxjs';
 import { Component, DestroyRef, OnInit, inject, Input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AdherentNewsletterSubscription, MailService } from '../../_services/mail.service';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { Accord, Activite, ActiviteDropDown, Adherent, Adhesion, Document, ERole, Tribu, User } from '../../models';
 
-import { ActiviteService } from '../../_services/activite.service';
+import { ActiviteCatalogue, ActiviteService } from '../../_services/activite.service';
 import { AdherentService, AdherentUpdate } from 'src/app/_services/adherent.service';
 import { faRefresh, faCirclePause, faClock, faEye, faCircleQuestion, faCircleXmark, faCloudDownloadAlt, faPencilSquare, faSquarePlus, faSquareMinus, faCircleCheck } from '@fortawesome/free-solid-svg-icons';
 import { AdhesionService } from 'src/app/_services/adhesion.service';
@@ -33,7 +35,6 @@ import { SimpleFilterPipe } from '../../_helpers/simpleFilter.pipe';
 export class UserComponent implements OnInit {
   readonly rolesDisponibles = [
     { code: ERole.ROLE_ADMIN, libelle: 'Administrateur du site' },
-    { code: ERole.ROLE_SECRETAIRE, libelle: 'Secrétariat' },
     { code: ERole.ROLE_BUREAU, libelle: 'Bureau' },
     { code: ERole.ROLE_MEMBRECA, libelle: 'Membre du CA' },
     { code: ERole.ROLE_COMPTABLE, libelle: 'Comptable' },
@@ -74,6 +75,14 @@ export class UserComponent implements OnInit {
   @Input()
   pageMode = false;
 
+  @Input()
+  profilTiers = false;
+
+  @Input()
+  sectionIds: number[] = [];
+
+  readonly adhesionsEnCoursDeModification = new Set<number>();
+
   activeModal = inject(NgbActiveModal, { optional: true });
   faRefresh = faRefresh;
   faClock = faClock;
@@ -101,7 +110,7 @@ export class UserComponent implements OnInit {
   accordsError = false;
   private readonly accordsObligatoires = ['RGPD', 'DroitImage'];
 
-  activites: Activite[] = []
+  activites: ActiviteCatalogue[] = []
 
   showSuccess(message: string) {
     this.toastr.success(message, 'Information');
@@ -120,7 +129,7 @@ export class UserComponent implements OnInit {
   ngOnInit(): void {
     // Les membres sans compte peuvent être consultés et recevoir une adresse e-mail.
     this.adherent.user ??= new User();
-    this.initialiserAccords();
+    if (!this.profilTiers) this.initialiserAccords();
 
     this.paramService.getAllBoolean().subscribe({
       next: (data) => {
@@ -146,8 +155,9 @@ export class UserComponent implements OnInit {
       this.mobile = true;
     }
 
-    this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
-    console.log(this.activites)
+    if (!this.profilTiers) {
+      this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
+    }
     this.fillFiles();
     this.chargerNewsletter();
   }
@@ -272,16 +282,12 @@ export class UserComponent implements OnInit {
     return this.tokenStorageService.getUser().roles?.includes('ROLE_ADMIN') ?? false;
   }
 
-  get showSecretaire(): boolean {
-    return this.tokenStorageService.getUser().roles?.includes('ROLE_SECRETAIRE') ?? false;
-  }
-
   get canChangeEmail(): boolean {
-    return this.showAdmin || this.showSecretaire;
+    return this.showAdmin;
   }
 
   get canManageRoles(): boolean {
-    return this.showSecretaire || this.showAdmin;
+    return this.showAdmin;
   }
 
   hasRole(role: ERole): boolean {
@@ -374,7 +380,7 @@ export class UserComponent implements OnInit {
   choixActivites(adherent: Adherent) {
     if (!adherent.completAdhesion || !this.accordsAdherentEnregistres(adherent)) return;
     console.log(this.activitesListe)
-    this.utilService.openModalChoixActivite(this.activitesListe, this.showAdmin, this.showSecretaire).then((data) => {
+    this.utilService.openModalChoixActivite(this.activitesListe, this.showAdmin).then((data) => {
       console.log(data)
       // on close
       this.choisir(adherent, data);
@@ -399,14 +405,12 @@ export class UserComponent implements OnInit {
   }
 
   onSubmit(adherent: Adherent): void {
-    if (!this.accordsAdherentRenseignes(adherent)) return;
-    console.log(adherent)
-    if(adherent.mineur && this.tribu.adherents.length == 1){
+    if (!this.peutEnregistrerFiche(adherent)) return;
+    if (!this.profilTiers && adherent.mineur && this.tribu.uuid && this.tribu.adherents.length === 1) {
       this.toastr.error("Le premier adhérent doit être majeur", 'Erreur')
-    }else if (adherent.mineur && !adherent.representant) {
+    } else if (!this.profilTiers && adherent.mineur && !adherent.representant && this.tribu.uuid) {
       this.toastr.error("L'adhérent mineur doit avoir un représentant majeur", 'Erreur')
     } else {
-      console.log(adherent)
       adherent.telephone = this.cleaning(adherent.telephone)
       if(adherent.user != null){
         adherent.user.username = this.cleaning(adherent.user.username)
@@ -427,12 +431,12 @@ export class UserComponent implements OnInit {
         adresseRepresentant: adherent.adresseRepresentant,
         telephoneRepresentant: adherent.telephoneRepresentant,
         emailRepresentant: adherent.emailRepresentant,
-        tribuId: adherent.tribuId || this.tribu.uuid,
+        tribuId: adherent.tribuId || this.tribu.uuid || null,
         representant: adherent.representant ? { id: adherent.representant.id } : null,
-        user: adherent.user?.username?.trim()
+        user: !this.profilTiers && adherent.user?.username?.trim()
           ? { username: adherent.user.username.trim() }
           : null,
-        accords: adherent.accords.map(accord => ({
+        accords: this.profilTiers ? [] : adherent.accords.map(accord => ({
           id: accord.id,
           nom: accord.nom,
           title: accord.title,
@@ -447,11 +451,21 @@ export class UserComponent implements OnInit {
       this.adherentService.update(miseAJour).subscribe(
         data => {
           this.showSuccess("L'adhérent à bien été mis à jour")
+          if (this.pageMode && adherent.id) {
+            // Le retour de la mise à jour contient une fiche réduite. Conserver les détails affichés dans le profil.
+            data.adhesions = adherent.adhesions;
+            data.activitesNm1 = adherent.activitesNm1;
+            data.documents = adherent.documents;
+            data.user = Object.assign(new User(), adherent.user, { username: data.user?.username ?? adherent.user?.username });
+          }
+          data.user ??= new User();
           this.adherent = data;
           this.chargerNewsletter();
-          this.activites = []
-          this.activitesListe = []
-          this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
+          if (!this.profilTiers) {
+            this.activites = [];
+            this.activitesListe = [];
+            this.activiteService.fillObjects(this.activites, this.activitesListe, this.adherent);
+          }
           if (this.isRepresentant) {
             this.activeModal?.close(data)
           }
@@ -462,7 +476,7 @@ export class UserComponent implements OnInit {
           if (error.status == 409) {
             this.toastr.error("Cette adresse e-mail est déjà utilisée. Veuillez en choisir une autre", 'Erreur')
           } else if (error.status == 403) {
-            this.toastr.error("Seul le secrétariat ou un administrateur peut modifier l'adresse e-mail", 'Accès refusé')
+            this.toastr.error(error.error?.detail || error.error?.message || 'Ce profil ne peut pas être modifié.', 'Accès refusé');
           } else {
             this.showError(error.error)
           }
@@ -495,6 +509,10 @@ export class UserComponent implements OnInit {
     return accords.filter(acc => acc.etat == null).length == 0
   }
 
+  peutEnregistrerFiche(adherent: Adherent): boolean {
+    return this.profilTiers || (this.accordsAdherentRenseignes(adherent) && this.isAdherentComplet(adherent));
+  }
+
   isAdherentComplet(adherent: Adherent) {
     const emailRenseigne = !adherent.id || !!adherent.user?.username?.trim();
     if (adherent.representant != null && ((adherent.emailRepresentant || emailRenseigne) &&
@@ -510,6 +528,54 @@ export class UserComponent implements OnInit {
   }
 
 
+
+  peutGererAdhesion(adhesion: Adhesion): boolean {
+    const sectionId = adhesion.activite?.section?.id;
+    return this.pageMode && this.sectionIds.length > 0
+      && (this.showAdmin || (sectionId != null && this.sectionIds.includes(sectionId)));
+  }
+
+  statutsPourAdhesion(adhesion: Adhesion): string[] {
+    const statuts = adhesion.activite.section?.type === 'COMPETITION'
+      ? COMPETITION_ADHESION_STATUSES : GENERAL_ADHESION_STATUSES;
+    const actuel = adhesion.statutActuel?.toString();
+    return actuel && !statuts.includes(actuel) ? [actuel, ...statuts] : statuts;
+  }
+
+  modifierStatutAdhesion(adhesion: Adhesion, selection: HTMLSelectElement): void {
+    const statut = selection.value;
+    selection.value = adhesion.statutActuel?.toString() ?? '';
+    this.modifierAdhesionGeree(adhesion, () => this.adhesionService.choisirStatut(adhesion.id, statut));
+  }
+
+  validerPaiementAdhesion(adhesion: Adhesion): void {
+    this.modifierAdhesionGeree(adhesion,
+      () => this.adhesionService.updatePaiementSecretariat(adhesion.id, !adhesion.validPaiementSecretariat));
+  }
+
+  validerDocumentsAdhesion(adhesion: Adhesion): void {
+    this.modifierAdhesionGeree(adhesion,
+      () => this.adhesionService.updateDocumentsSecretariat(adhesion.id, !adhesion.validDocumentSecretariat));
+  }
+
+  private modifierAdhesionGeree(adhesion: Adhesion, modifier: () => Observable<Adhesion>): void {
+    if (!this.peutGererAdhesion(adhesion) || this.adhesionsEnCoursDeModification.has(adhesion.id)) return;
+    this.adhesionsEnCoursDeModification.add(adhesion.id);
+    modifier().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: updated => {
+        adhesion.statutActuel = updated.statutActuel;
+        adhesion.dateChangementStatut = updated.dateChangementStatut;
+        adhesion.validPaiementSecretariat = updated.validPaiementSecretariat;
+        adhesion.validDocumentSecretariat = updated.validDocumentSecretariat;
+        adhesion.accords = updated.accords ?? [];
+        this.adhesionsEnCoursDeModification.delete(adhesion.id);
+      },
+      error: error => {
+        this.adhesionsEnCoursDeModification.delete(adhesion.id);
+        this.showError(error.error?.detail || error.message);
+      }
+    });
+  }
 
   updateDejaLicencie(adhesion: Adhesion) {
 
@@ -825,7 +891,7 @@ export class UserComponent implements OnInit {
   }
 
 
-  addSurclassement(adhesion: Adhesion, surClassement: Activite) {
+  addSurclassement(adhesion: Adhesion, surClassement: ActiviteCatalogue) {
     this.adhesionService.saveSurclassement(adhesion.id, surClassement.id).subscribe(
       data => {
         adhesion.surClassement = data.surClassement;

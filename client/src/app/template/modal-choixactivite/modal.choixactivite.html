@@ -21,17 +21,17 @@
                     </div>
                   }
                   @if ( !horaire.complete && horaire.dejaInscrit) {
-                    <div  (click)="admin ||secretaire ?activeModal.close(horaire.id):false" class="indentation lignebleue pointer">
+                    <div  (click)="admin ?activeModal.close(horaire.id):false" class="indentation lignebleue pointer">
                       {{horaire.nom}} - Déjà Inscrit
                     </div>
                   }
                   @if ( horaire.complete && !horaire.dejaInscrit) {
-                    <div  (click)="admin ||secretaire ?activeModal.close(horaire.id):false" class="indentation lignerouge pointer">
+                    <div  (click)="admin ?activeModal.close(horaire.id):false" class="indentation lignerouge pointer">
                       {{horaire.nom}} - Complet
                     </div>
                   }
                   @if (!horaire.reinscription && !horaire.complete && !horaire.dejaInscrit) {
-                    <div  (click)="admin ||secretaire ?activeModal.close(horaire.id):false" class="indentation lignegrisee pointer">
+                    <div  (click)="admin ?activeModal.close(horaire.id):false" class="indentation lignegrisee pointer">
                       {{horaire.nom}} -
                       @if (activite.nom == 'Basket') {
                         <a href="https://alod.fr/protocole-basket/" target="_blank">Procédure de réinscription</a>

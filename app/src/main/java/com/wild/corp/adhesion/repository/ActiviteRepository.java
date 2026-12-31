@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Set;
 
 @Repository
 public interface ActiviteRepository extends JpaRepository<Activite, Long>, JpaSpecificationExecutor<Activite> {
@@ -21,6 +22,8 @@ public interface ActiviteRepository extends JpaRepository<Activite, Long>, JpaSp
     List<Activite> findByNom(String nom);
 
     List<Activite> findBySectionIdOrderByNomAsc(Long sectionId);
+
+    List<Activite> findBySectionIdAndIdInOrderByNomAsc(Long sectionId, Set<Long> activityIds);
 
     boolean existsByNom(String nom);
 

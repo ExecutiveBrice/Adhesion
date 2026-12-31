@@ -15,6 +15,7 @@ import java.util.List;
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RequiredArgsConstructor
 @RequestMapping("newsletter/campaigns")
+@PreAuthorize("hasRole('COMMUNICATION_GLOBAL')")
 public class NewsletterCampaignController {
     private final NewsletterCampaignService service;
     public record Confirmation(String confirmationVersion) { }
@@ -26,19 +27,15 @@ public class NewsletterCampaignController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public List<NewsletterCampaign> drafts() { return service.drafts(); }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public NewsletterCampaign preview(@PathVariable long id) { return service.preview(id); }
 
     @GetMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public Historique status(@PathVariable long id) { return service.status(id); }
 
     @PostMapping("/{id}/send")
-    @PreAuthorize("hasAnyRole('SECRETAIRE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
     public ResponseEntity<Historique> send(@PathVariable long id, @RequestBody Confirmation confirmation) {
         Historique history = service.send(id, confirmation.confirmationVersion());
         return ResponseEntity.status("ACCEPTED".equals(history.getCampaignStatus()) ? 202 : 200).body(history);

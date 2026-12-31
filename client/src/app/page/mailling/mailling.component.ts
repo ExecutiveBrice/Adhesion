@@ -1,10 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
-import {MailService, NewsletterCampaign} from '../../_services/mail.service';
-import {Activite, ActiviteNm1, Email, ERole, Groupe} from '../../models';
-import {Router} from '@angular/router';
+import {MailService, NewsletterCampaign, SectionMailActivity} from '../../_services/mail.service';
+import {Email, ERole, Groupe} from '../../models';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, forkJoin } from 'rxjs';
+import { ManagedSection, SectionManagementService } from '../../_services/section-management.service';
 
-import {ActiviteService} from 'src/app/_services/activite.service';
+import {ActiviteCatalogue, ActiviteCatalogueNm1, ActiviteService} from 'src/app/_services/activite.service';
 import {ParamService} from 'src/app/_services/param.service';
 import { ToastService } from '../../_services/toast.service';
 import {Historique} from "../../models/historique";
@@ -31,6 +34,16 @@ export class MaillingComponent implements OnInit {
   router = inject(Router);
   mailService = inject(MailService);
   paramService = inject(ParamService);
+  readonly sectionMode = inject(ActivatedRoute).snapshot.data['sectionMode'] === true;
+  private readonly sectionManagement = this.sectionMode ? inject(SectionManagementService) : undefined;
+  private readonly destroyRef = inject(DestroyRef);
+  private sectionLoad?: Subscription;
+  managedSections: ManagedSection[] = [];
+  sectionActivities: SectionMailActivity[] = [];
+  selectedSectionId?: number;
+  selectedActivityIds = new Set<number>();
+  sectionLoading = false;
+  sectionError = '';
 
   pageReady: boolean = false;
   inProgress: boolean = false;
@@ -91,6 +104,26 @@ export class MaillingComponent implements OnInit {
 
 
   ngOnInit(): void {
+    if (this.sectionManagement) {
+      this.content = 'Bonjour,<br><br>';
+      this.sectionLoading = true;
+      this.sectionManagement.sections().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: sections => {
+          this.managedSections = sections;
+          if (sections.length) {
+            this.selectSection(sections[0].id);
+          } else {
+            this.sectionLoading = false;
+            this.sectionError = 'Aucune section ne vous est confiée.';
+          }
+        },
+        error: () => {
+          this.sectionLoading = false;
+          this.sectionError = 'Les sections n’ont pas pu être chargées.';
+        }
+      });
+      return;
+    }
     this.roleListe = this.fb.array([])
 
     const horairesForm: FormArray = this.fb.array([])
@@ -157,6 +190,56 @@ export class MaillingComponent implements OnInit {
     this.getHistorique()
   }
 
+  selectSection(sectionId: number) {
+    if (!this.sectionManagement || this.inProgress) return;
+    this.sectionLoad?.unsubscribe();
+    this.selectedSectionId = sectionId;
+    this.selectedActivityIds.clear();
+    this.sectionActivities = [];
+    this.historiques = [];
+    this.sectionLoading = true;
+    this.sectionError = '';
+    this.sectionLoad = forkJoin({
+      activities: this.mailService.getSectionActivities(sectionId),
+      history: this.mailService.getSectionHistory(sectionId)
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ activities, history }) => {
+        this.sectionActivities = activities;
+        this.historiques = history;
+        this.sectionLoading = false;
+      },
+      error: () => {
+        this.sectionLoading = false;
+        this.sectionError = 'Les activités ou l’historique de cette section n’ont pas pu être chargés.';
+      }
+    });
+  }
+
+  selectActivity(activityId: number, checked: boolean) {
+    if (checked) this.selectedActivityIds.add(activityId);
+    else this.selectedActivityIds.delete(activityId);
+  }
+
+  private sendSectionMail(subject: string) {
+    if (this.selectedSectionId == null || !this.selectedActivityIds.size || this.sectionLoading) return;
+    this.inProgress = true;
+    this.sectionError = '';
+    this.mailService.sendSectionMail(this.selectedSectionId, [...this.selectedActivityIds], subject, this.content)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: historique => {
+          this.historiques = [historique, ...this.historiques];
+          this.inProgress = false;
+          if (historique.nombre > 0) this.showSucces(`${historique.nombre} e-mail(s) envoyé(s).`);
+          if (historique.echecs > 0) this.showWarning(`${historique.echecs} e-mail(s) en échec.`);
+          if (historique.nombre === 0 && historique.echecs === 0) this.showWarning('Aucun destinataire pour les activités sélectionnées.');
+        },
+        error: error => {
+          this.inProgress = false;
+          this.sectionError = error.error?.message || 'Ce mailing n’a pas pu être envoyé.';
+        }
+      });
+  }
+
   selectGroupe(formGroup: FormGroup) {
     if (formGroup.get('checked')?.value) {
       const horaires: FormArray<FormGroup> = formGroup.get('horaires') as FormArray<FormGroup>
@@ -188,7 +271,7 @@ export class MaillingComponent implements OnInit {
     this.activiteListe = this.fb.array([])
     this.activiteService.getAll().subscribe(
       data => {
-        const listeActivite = data.reduce<Record<string, Activite[]>>((acc, item) => {
+        const listeActivite = data.reduce<Record<string, ActiviteCatalogue[]>>((acc, item) => {
           (acc[item.nom] ??= []).push(item);
           return acc;
         }, {});
@@ -234,7 +317,7 @@ export class MaillingComponent implements OnInit {
     this.activiteNm1Liste = this.fb.array([])
     this.activiteService.getAllNm1().subscribe(
       data => {
-        const listeActivite = data.reduce<Record<string, ActiviteNm1[]>>((acc, item) => {
+        const listeActivite = data.reduce<Record<string, ActiviteCatalogueNm1[]>>((acc, item) => {
           (acc[item.nom] ??= []).push(item);
           return acc;
         }, {});
@@ -403,8 +486,10 @@ export class MaillingComponent implements OnInit {
   envoiMail(subject: string) {
     if (this.inProgress) return;
 
-    if (subject == undefined || subject.length < 5 || this.content == undefined || this.content.length < 20) {
+    if (subject == undefined || subject.trim().length < 5 || this.content == undefined || this.content.length < 20) {
       this.showWarning("Le mail n'est pas complet l'objet doit avoir au moins 5 lettres et le corps du message au moins 20 lettres")
+    } else if (this.sectionMode) {
+      this.sendSectionMail(subject);
     } else {
       this.inProgress = true;
       this.showWarning("Envoi de mail en cours, veuillez patienter")

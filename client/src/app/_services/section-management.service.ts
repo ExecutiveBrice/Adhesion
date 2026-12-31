@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { ChatConfiguration } from '../models';
 
@@ -26,6 +26,12 @@ export interface SectionMembershipPage {
 export class SectionManagementService {
   private readonly http = inject(HttpClient);
   private readonly url = environment.server + '/section-management/sections';
+  private readonly assignmentChanges = new Subject<void>();
+  readonly assignmentsChanged$ = this.assignmentChanges.asObservable();
+
+  notifyAssignmentsChanged(): void {
+    this.assignmentChanges.next();
+  }
 
   sections(): Observable<ManagedSection[]> {
     return this.http.get<ManagedSection[]>(this.url);

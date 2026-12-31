@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TokenStorageService } from './_services/token-storage.service';
 import { ParamService } from './_services/param.service';
@@ -13,9 +13,8 @@ import { LoginPageService } from './_services/login-page.service';
 import { ChatService } from './_services/chat.service';
 import { SectionManagementService } from './_services/section-management.service';
 import { UserService } from './_services/user.service';
-import { peutCreerEvenementMateriel } from './_helpers/materiel.guard';
 import { ShopCartLinkComponent } from './shop/components/shop-cart-link.component';
-import { filter } from 'rxjs';
+import { Subscription, filter } from 'rxjs';
 import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownItem, NgbDropdownButtonItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
 import { TribuService } from './_services/tribu.service';
 import { Adherent } from './models';
@@ -129,8 +128,6 @@ export class AppComponent {
   showAdmin = false;
   showBureau = false;
   showMembreCA = false;
-  showMateriel = false;
-  showSecretaire = false;
   showComptable = false;
   showProf=false;
   showReferent=false;
@@ -140,6 +137,8 @@ export class AppComponent {
   showShop = false;
   showChat = false;
   showManagedSections = false;
+  private readonly destroyRef = inject(DestroyRef);
+  private managedSectionsRequest?: Subscription;
   private loadedManagedSectionsUserId?: number;
   private loadedReferentUserId?: number;
   username?: string;
@@ -164,6 +163,10 @@ export class AppComponent {
           void this.router.navigate(['/login'], { replaceUrl: true });
         }
       });
+    this.sectionManagement.assignmentsChanged$.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.loadedManagedSectionsUserId = undefined;
+      this.updateSession();
+    });
   }
 
   ngOnInit(): void {
@@ -209,22 +212,24 @@ export class AppComponent {
     }
     this.roles = user.roles ?? [];
     if (this.isLoggedIn && user.id && this.loadedManagedSectionsUserId !== user.id) {
+      this.showManagedSections = false;
       this.loadedManagedSectionsUserId = user.id;
-      this.sectionManagement.sections().subscribe({
+      this.managedSectionsRequest?.unsubscribe();
+      this.managedSectionsRequest = this.sectionManagement.sections().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: sections => {
           if (this.isLoggedIn && this.tokenStorageService.getUser().id === user.id) {
             this.showManagedSections = sections.length > 0;
           }
         },
-        error: () => this.showManagedSections = false
+        error: () => {
+          if (this.loadedManagedSectionsUserId === user.id) this.loadedManagedSectionsUserId = undefined;
+        }
       });
     }
 
     this.showAdmin = this.roles.includes('ROLE_ADMIN');
     this.showBureau = this.roles.includes('ROLE_BUREAU');
     this.showMembreCA = this.roles.includes('ROLE_MEMBRECA');
-    this.showMateriel = peutCreerEvenementMateriel(this.roles);
-    this.showSecretaire = this.roles.includes('ROLE_SECRETAIRE');
     this.showComptable = this.roles.includes('ROLE_COMPTABLE');
     this.showProf = this.roles.includes('ROLE_ENCADRANT');
     if (this.isLoggedIn && user.id && this.loadedReferentUserId !== user.id) {
@@ -248,6 +253,7 @@ export class AppComponent {
     this.showShopManager = this.roles.includes('ROLE_RESPONSABLE_BOUTIQUE');
     this.username = user.username;
     if (!this.isLoggedIn) {
+      this.managedSectionsRequest?.unsubscribe();
       this.showManagedSections = false;
       this.loadedManagedSectionsUserId = undefined;
       this.loadedReferentUserId = undefined;

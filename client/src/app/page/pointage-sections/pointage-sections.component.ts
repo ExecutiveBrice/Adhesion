@@ -1,28 +1,30 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DatePipe, NgClass } from '@angular/common';
 import { Router } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { Subscription } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck, faChevronLeft, faChevronRight, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
-import { TokenStorageService } from 'src/app/_services/token-storage.service';
 import { UserService } from 'src/app/_services/user.service';
 import { SeanceDuJour } from 'src/app/models/seance';
 import { PresencesSeanceModalComponent } from 'src/app/template/presences-seance-modal/presences-seance-modal.component';
 
 @Component({
-  selector: 'app-pointage-secretariat',
-  templateUrl: './pointage-secretariat.component.html',
-  styleUrls: ['./pointage-secretariat.component.css'],
+  selector: 'app-pointage-sections',
+  templateUrl: './pointage-sections.component.html',
+  styleUrls: ['./pointage-sections.component.css'],
   imports: [DatePipe, FaIconComponent, NgClass]
 })
-export class PointageSecretariatComponent implements OnInit {
+export class PointageSectionsComponent implements OnInit {
   private readonly apiViewRefresh = registerApiViewRefresh();
-  private readonly tokenStorageService = inject(TokenStorageService);
   private readonly userService = inject(UserService);
   private readonly modalService = inject(NgbModal);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private chargementSeances?: Subscription;
 
   seances: SeanceDuJour[] = [];
   dateSelectionnee = this.aujourdhui();
@@ -36,15 +38,6 @@ export class PointageSecretariatComponent implements OnInit {
   faChevronRight = faChevronRight;
 
   ngOnInit(): void {
-    const roles = this.tokenStorageService.getUser().roles as string[] | undefined;
-    if (!roles) {
-      this.router.navigate(['login']);
-      return;
-    }
-    if (!roles.includes('ROLE_SECRETAIRE')) {
-      this.router.navigate(['profil']);
-      return;
-    }
     this.chargerSeances();
   }
 
@@ -64,11 +57,11 @@ export class PointageSecretariatComponent implements OnInit {
     const modalRef = this.modalService.open(PresencesSeanceModalComponent, { centered: true, size: 'lg' });
     const modal = modalRef.componentInstance as PresencesSeanceModalComponent;
     modal.seance = seance;
-    modal.chargerPresences = (seanceId: number) => this.userService.getPresencesPourLeSecretariat(seanceId);
+    modal.chargerPresences = (seanceId: number) => this.userService.getPresencesPourLesSections(seanceId);
     modal.mettreAJourPresence = (seanceId: number, presenceId: number, presence: boolean) =>
-      this.userService.updatePresencePourLeSecretariat(seanceId, presenceId, presence);
+      this.userService.updatePresencePourLesSections(seanceId, presenceId, presence);
     modal.enregistrerCommentaire = (seanceId: number, commentaire: string | null) =>
-      this.userService.updateCommentaireSeancePourLeSecretariat(seanceId, commentaire);
+      this.userService.updateCommentaireSeancePourLesSections(seanceId, commentaire);
     modal.seanceMiseAJour.subscribe((seanceMiseAJour: SeanceDuJour) => this.remplacerSeance(seanceMiseAJour));
     modal.initialiser();
   }
@@ -89,20 +82,27 @@ export class PointageSecretariatComponent implements OnInit {
   }
 
   private chargerSeances(): void {
+    this.chargementSeances?.unsubscribe();
+    this.seances = [];
     this.chargement = true;
     this.isFailed = false;
     this.errorMessage = '';
-    this.userService.getSeancesDuJourPourLeSecretariat(this.dateParametre()).subscribe({
-      next: seances => {
-        this.seances = seances;
-        this.chargement = false;
-      },
-      error: (error: HttpErrorResponse) => {
-        this.isFailed = true;
-        this.errorMessage = error.error?.message || 'Impossible de charger les événements sélectionnées.';
-        this.chargement = false;
-      }
-    });
+    this.chargementSeances = this.userService.getSeancesDuJourPourLesSections(this.dateParametre())
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: seances => {
+          this.seances = seances;
+          this.chargement = false;
+        },
+        error: (error: HttpErrorResponse) => {
+          this.chargement = false;
+          if (error.status === 403) {
+            void this.router.navigate(['/profil']);
+            return;
+          }
+          this.isFailed = true;
+          this.errorMessage = error.error?.message || 'Impossible de charger les événements sélectionnés.';
+        }
+      });
   }
 
   private aujourdhui(): Date {

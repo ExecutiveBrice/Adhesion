@@ -54,7 +54,7 @@ describe('Chat des activités', () => {
     fixture.detectChanges();
     http.expectOne(environment.server + '/param/chats').flush([]);
     http.expectOne(environment.server + '/param/sections').flush([]);
-    http.expectOne(environment.server + '/activite/all').flush([]);
+    http.expectOne(environment.server + '/activite/catalogue').flush([]);
     const admin = fixture.debugElement.query(By.directive(ChatAdministrationComponent)).componentInstance as ChatAdministrationComponent;
     expect(fixture.nativeElement.querySelector('[role="dialog"][aria-labelledby="chat-admin-title"]')).not.toBeNull();
     admin.afficherCreationChat();

@@ -13,6 +13,16 @@ public interface SeanceRepository extends JpaRepository<Seance, Long> {
             + "and s.etatSeance in :etats order by s.activite.id")
     List<Long> findActivityIdsWithUpcomingSessions(@Param("debut") LocalDateTime debut, @Param("etats") List<ESeance> etats);
     List<Seance> findAllByDebutGreaterThanEqualAndDebutLessThanOrderByDebut(LocalDateTime debut, LocalDateTime fin);
+    String MANAGED_SECTION = "exists (select section.id from Section section join section.referents manager "
+            + "where section = s.activite.section and manager.username = :username)";
+
+    @Query("select s from Seance s where s.debut >= :debut and s.debut < :fin and " + MANAGED_SECTION + " order by s.debut")
+    List<Seance> findByManagedSectionAndDate(@Param("username") String username,
+            @Param("debut") LocalDateTime debut, @Param("fin") LocalDateTime fin);
+
+    @Query("select s from Seance s where s.id = :id and " + MANAGED_SECTION)
+    Optional<Seance> findByIdAndManagedSection(@Param("id") Long id, @Param("username") String username);
+
     String MANAGER = "(exists (select t.id from Equipe t join t.encadrants e where t member of s.equipes and e.user.username = :username) "
             + "or exists (select t.id from Equipe t join t.referents e where t member of s.equipes and e.user.username = :username))";
     String CURRENT_ACTIVITY = "and (p.adhesion.activite = s.activite or p.adhesion.surClassement = s.activite) ";

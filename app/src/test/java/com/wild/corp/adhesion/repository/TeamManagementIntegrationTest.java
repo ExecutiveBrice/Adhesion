@@ -700,7 +700,7 @@ class TeamManagementIntegrationTest {
                     assertThat(p.getPresence()).isTrue();
                     assertThat(p.getDateModification()).isEqualTo(recorded.getDateModification());
                 });
-        assertThat(presences.getPresencesForSecretary(sourceAbsence.id()))
+        assertThat(presences.getPresencesForSession(sessions.findById(sourceAbsence.id()).orElseThrow()))
                 .filteredOn(p -> p.adherentId().equals(alice.getId()))
                 .singleElement().satisfies(p -> assertThat(p.presence()).isFalse());
         service.publish(sourceAbsence.id(), login(admin));
@@ -756,9 +756,9 @@ class TeamManagementIntegrationTest {
         assertThat(service.resetUpcomingParticipants(login(admin)).nombreSeances()).isEqualTo(1);
         em.flush(); em.clear();
 
-        assertThat(presences.getPresencesForSecretary(upcoming.id()))
+        assertThat(presences.getPresencesForSession(sessions.findById(upcoming.id()).orElseThrow()))
                 .extracting(p -> p.adherentId()).containsExactlyInAnyOrder(alice.getId(), outsider.getId());
-        assertThat(presences.getPresencesForSecretary(upcoming.id()))
+        assertThat(presences.getPresencesForSession(sessions.findById(upcoming.id()).orElseThrow()))
                 .filteredOn(p -> p.adherentId().equals(alice.getId()))
                 .singleElement().satisfies(p -> assertThat(p.presence()).isFalse());
         assertThat(invitations.findBySeance_IdOrderByIdAsc(upcoming.id()))

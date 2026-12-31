@@ -6,6 +6,7 @@ import com.wild.corp.adhesion.services.AdherentServices;
 import com.wild.corp.adhesion.services.AdhesionServices;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -34,23 +35,25 @@ class ManagedListingControllerTest {
 
     @Test
     void rejectsAccountsWithoutManagedSections() {
-        assertThatThrownBy(() -> adhesions.getManagedPage(user, "Toutes", "", "", null, null, null,
+        assertThatThrownBy(() -> adhesions.getManagedPage(user, "Toutes", Set.of(), "", "", null, null, null,
                 Pageable.unpaged())).isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> adherents.getManagedPage(user, "", "", "", Pageable.unpaged()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> adherents.getManagedPage(user, "", "", "", Set.of(), Pageable.unpaged()))
+                .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(adhesionServices, adherentServices);
     }
 
     @Test
-    void passesOnlyAssignedSectionIdsToBothLists() {
+    void stillRestrictsTheMembershipListToAssignedSections() {
         when(sections.findManagedByUsername(user.getName())).thenReturn(List.of(
                 Section.builder().id(4L).build(), Section.builder().id(9L).build()));
 
-        adhesions.getManagedPage(user, "Toutes", "", "", null, null, null, Pageable.unpaged());
-        adherents.getManagedPage(user, "", "", "", Pageable.unpaged());
+        adhesions.getManagedPage(user, "Toutes", Set.of(), "", "", null, null, null, Pageable.unpaged());
 
         verify(adhesionServices).getAllLite("Toutes", "", "", null, null, null,
                 Pageable.unpaged(), Set.of(4L, 9L));
-        verify(adherentServices).getPage("", "", "", Pageable.unpaged(), Set.of(4L, 9L));
+
+        adhesions.getManagedPage(user, "Toutes", Set.of(9L, 12L), "", "", null, null, null, Pageable.unpaged());
+        verify(adhesionServices).getAllLite("Toutes", "", "", null, null, null,
+                Pageable.unpaged(), Set.of(9L));
     }
 }

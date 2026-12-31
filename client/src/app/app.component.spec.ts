@@ -13,6 +13,8 @@ import { PwaService } from './_services/pwa.service';
 import { ToastService } from './_services/toast.service';
 import { TokenStorageService } from './_services/token-storage.service';
 import { LoginPageService } from './_services/login-page.service';
+import { SectionManagementService } from './_services/section-management.service';
+import { UserService } from './_services/user.service';
 
 @Component({ template: '' })
 class HeaderTestPage {}
@@ -97,7 +99,7 @@ describe('Navigation du bandeau', () => {
   });
 
   it('propose une icône et un libellé accessible pour chaque lien du menu', () => {
-    fixture.componentInstance.showSecretaire = true;
+    fixture.componentInstance.showManagedSections = true;
     fixture.componentInstance.showShopManager = true;
     TestBed.inject(ApiRenderService).notify();
     fixture.detectChanges();
@@ -144,27 +146,86 @@ describe('Navigation du bandeau', () => {
     expect(fixture.nativeElement.querySelector('app-shop-cart-link')).toBeNull();
   });
 
-  it('masque le lien Chat lorsque son paramètre est désactivé', () => {
+  it('masque le lien Chat à un adhérent sans section lorsque son paramètre est désactivé', () => {
     expect(fixture.nativeElement.querySelector('[routerLink="chat"]')).not.toBeNull();
+    fixture.componentInstance.showAdmin = false;
     fixture.componentInstance.showChat = false;
     TestBed.inject(ApiRenderService).notify();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[routerLink="chat"]')).toBeNull();
   });
 
-  it('affiche le lien Matériel pour la Logistique', async () => {
+  it('affiche le lien Reporting uniquement avec le rôle Membre du CA', async () => {
+    expect(fixture.nativeElement.querySelector('a[href="/reporting"]')).toBeNull();
+    storage.getUser.and.returnValue({ username: 'conseil@example.org', roles: ['ROLE_MEMBRECA'] });
+    await router.navigateByUrl('/seances');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/reporting"]')).not.toBeNull();
+  });
+
+  it('affiche le lien Compta uniquement avec le rôle Comptable', async () => {
+    expect(fixture.nativeElement.querySelector('a[href="/compta"]')).toBeNull();
+    storage.getUser.and.returnValue({ username: 'comptable@example.org', roles: ['ROLE_COMPTABLE'] });
+    await router.navigateByUrl('/seances');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/compta"]')).not.toBeNull();
+  });
+
+  it('affiche le pointage et le mailing des sections pour un gestionnaire', () => {
+    fixture.componentInstance.showManagedSections = true;
+    TestBed.inject(ApiRenderService).notify();
+    expect(fixture.nativeElement.querySelector('a[href="/pointage-sections"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/mail/sections"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/mail/listing"]')).toBeNull();
+  });
+
+  it('affiche le lien du mailing complet aux comptes ayant le rôle Communication globale', async () => {
+    expect(fixture.nativeElement.querySelector('a[href="/mail/listing"]')).toBeNull();
+    storage.getUser.and.returnValue({ username: 'communication@example.org', roles: ['ROLE_COMMUNICATION_GLOBAL'] });
+    await router.navigateByUrl('/seances');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/mail/listing"]')).not.toBeNull();
+  });
+
+  it('affiche les liens de gestion de section selon les affectations du compte', () => {
+    const sectionManagement = TestBed.inject(SectionManagementService);
+    const sections = spyOn(sectionManagement, 'sections');
+    spyOn(TestBed.inject(UserService), 'isReferentActivite').and.returnValue(of(false));
+    storage.getUser.and.returnValue({ id: 11, username: 'admin@example.org', roles: ['ROLE_ADMIN', 'ROLE_ENCADRANT'] });
+
+    const sectionRoutes = ['/activites', '/adherents', '/adhesions', '/pointage-sections', '/materiel'];
+    for (const route of sectionRoutes) {
+      expect(fixture.nativeElement.querySelector(`a[href="${route}"]`)).toBeNull();
+    }
+    expect(fixture.nativeElement.querySelector('a[href="/admin"]')).not.toBeNull();
+
+    sections.and.returnValue(of([{ id: 5, nom: 'Basket', couleur: '#000000' }]));
+    sectionManagement.notifyAssignmentsChanged();
+    TestBed.inject(ApiRenderService).notify();
+    for (const route of sectionRoutes) {
+      expect(fixture.nativeElement.querySelector(`a[href="${route}"]`)).not.toBeNull();
+    }
+
+    sections.and.returnValue(of([]));
+    sectionManagement.notifyAssignmentsChanged();
+    TestBed.inject(ApiRenderService).notify();
+    for (const route of sectionRoutes) {
+      expect(fixture.nativeElement.querySelector(`a[href="${route}"]`)).toBeNull();
+    }
+  });
+
+  it('affiche le lien Matériel pour un membre du CA sans affectation', async () => {
+    storage.getUser.and.returnValue({ username: 'conseil@example.org', roles: ['ROLE_MEMBRECA'] });
+    await router.navigateByUrl('/seances');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).not.toBeNull();
+  });
+
+  it('masque le lien Matériel pour un compte Logistique sans affectation', async () => {
     storage.getUser.and.returnValue({ username: 'logistique@example.org', roles: ['ROLE_LOGISTIQUE'] });
     await router.navigateByUrl('/seances');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).not.toBeNull();
-    expect(fixture.componentInstance.showAdmin).toBeFalse();
-  });
-
-  it('affiche le lien Matériel pour un référent de section', async () => {
-    storage.getUser.and.returnValue({ username: 'referent@example.org', roles: ['ROLE_REFERENT'] });
-    await router.navigateByUrl('/seances');
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/materiel"]')).toBeNull();
   });
 });
 

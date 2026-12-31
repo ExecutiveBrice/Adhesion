@@ -33,15 +33,37 @@ describe('Accès aux pages du membre actif', () => {
     expect(TestBed.inject(Router).serializeUrl(check([]) as any)).toBe('/login?returnUrl=%2Fadmin');
   });
 
-  it('réserve la route publicités à la communication globale, même pour un administrateur', () => {
-    const route = routes.find(candidate => candidate.path === 'publicites')!;
+  it('réserve la route reporting au rôle Membre du CA', () => {
+    const route = routes.find(candidate => candidate.path === 'reporting')!;
     expect(route.canActivate).toContain(memberAccessGuard);
     const required = route.data!['roles'];
-    for (const role of ['ROLE_ADMIN', 'ROLE_USER', 'ROLE_COMPTABLE']) {
-      roles = [role];
-      expect(TestBed.inject(Router).serializeUrl(check(required) as any)).toBe('/profil');
-    }
-    roles = ['ROLE_COMMUNICATION_GLOBAL'];
+    roles = ['ROLE_ADMIN', 'ROLE_BUREAU', 'ROLE_COMPTABLE', 'ROLE_USER'];
+    expect(TestBed.inject(Router).serializeUrl(check(required) as any)).toBe('/profil');
+    roles = ['ROLE_MEMBRECA'];
     expect(check(required)).toBeTrue();
   });
+
+  it('réserve la route compta aux membres ayant le rôle Comptable', () => {
+    const route = routes.find(candidate => candidate.path === 'compta')!;
+    expect(route.canActivate).toContain(memberAccessGuard);
+    const required = route.data!['roles'];
+    roles = ['ROLE_ADMIN', 'ROLE_BUREAU', 'ROLE_MEMBRECA', 'ROLE_USER'];
+    expect(TestBed.inject(Router).serializeUrl(check(required) as any)).toBe('/profil');
+    roles = ['ROLE_COMPTABLE'];
+    expect(check(required)).toBeTrue();
+  });
+
+  for (const path of ['publicites', 'mail/:adherentId']) {
+    it('réserve la route ' + path + ' à la communication globale', () => {
+      const route = routes.find(candidate => candidate.path === path)!;
+      expect(route.canActivate).toContain(memberAccessGuard);
+      const required = route.data!['roles'];
+      for (const role of ['ROLE_ADMIN', 'ROLE_BUREAU', 'ROLE_MEMBRECA', 'ROLE_USER', 'ROLE_COMPTABLE']) {
+        roles = [role];
+        expect(TestBed.inject(Router).serializeUrl(check(required) as any)).toBe('/profil');
+      }
+      roles = ['ROLE_COMMUNICATION_GLOBAL'];
+      expect(check(required)).toBeTrue();
+    });
+  }
 });

@@ -46,26 +46,36 @@
 </ng-template>
 
 <section class="adherents-page">
-  @if (scopedToManagedSections) { <p class="text-body-secondary">Membres des tribus inscrites dans mes sections · consultation seule</p> }
-
-
   <div class="filter-panel">
     <div class="filter-field search-field">
       <input id="adherent-search" type="search" class="form-control" [(ngModel)]="searchTerm"
-        (ngModelChange)="onSearchChange($event)" placeholder="Nom, prénom, e-mail, téléphone ou adresse">
+        (ngModelChange)="onSearchChange()" placeholder="Nom, prénom, e-mail, téléphone ou adresse">
+    </div>
+    <div class="filter-field">
+      <label for="adherent-section">Section</label>
+      <select id="adherent-section" class="form-select" [(ngModel)]="sectionFilter"
+        (ngModelChange)="getAdherents(true)" [disabled]="sectionFiltersLoading">
+        <option [ngValue]="null">Toutes les sections</option>
+        @if (managedSections.length > 1) {
+          <option [ngValue]="'managed'">Mes sections</option>
+        }
+        @for (section of sections; track section.id) {
+          <option [ngValue]="section.id">{{section.nom}}</option>
+        }
+      </select>
     </div>
     <div class="filter-field">
       <label for="activity-search">Activités</label>
       <input id="activity-search" type="search" class="form-control" [(ngModel)]="activitySearchTerm"
-        (ngModelChange)="onSearchChange($event)" placeholder="Activité ou horaire">
+        (ngModelChange)="onSearchChange()" placeholder="Activité ou horaire">
     </div>
     <div class="filter-field">
       <label for="activity-nm1-search">Activités N-1</label>
       <input id="activity-nm1-search" type="search" class="form-control" [(ngModel)]="activityNm1SearchTerm"
-        (ngModelChange)="onSearchChange($event)" placeholder="Activité ou horaire">
+        (ngModelChange)="onSearchChange()" placeholder="Activité ou horaire">
     </div>
     <button type="button" class="btn btn-outline-secondary reset-button" (click)="resetFilters()"
-    [disabled]="!searchTerm && !activitySearchTerm && !activityNm1SearchTerm">Réinitialiser</button>
+    [disabled]="sectionFiltersLoading || (sectionFilter === null && !searchTerm && !activitySearchTerm && !activityNm1SearchTerm)">Réinitialiser</button>
 
   </div>
 
@@ -117,7 +127,7 @@
     <table class="table adherent-table">
       <thead>
         <tr>
-          <th scope="col">Adhérent @if (!scopedToManagedSections) { <button type="button" class="btn btn-primary" (click)="openModalAddUser(newAdherentModal)">Nouvel adhérent</button> }</th>
+          <th scope="col">Adhérent @if (showAdmin) { <button type="button" class="btn btn-primary" (click)="openModalAddUser(newAdherentModal)">Nouvel adhérent</button> }</th>
           <th scope="col">Téléphone</th>
           <th scope="col">Adresse</th>
           <th scope="col">Naissance / Lieu</th>
@@ -141,13 +151,14 @@
           <tr>
             <td class="member-cell">
               <div class="member-summary">
-                @if (!scopedToManagedSections) { <button type="button" class="icon-action" title="Ouvrir la fiche adhérent"
-                  (click)="opennewTab('/profil/' + adherent.tribuId + '?adherentId=' + adherent.id)"><fa-icon [icon]="faUsersRays"></fa-icon></button>
-                }
+                <button type="button" class="icon-action" title="Ouvrir la fiche adhérent"
+                  (click)="opennewTab(adherent.tribuId ? '/profil/' + adherent.tribuId + '?adherentId=' + adherent.id : '/profil/fiche/' + adherent.id)">
+                  <fa-icon [icon]="faUsersRays"></fa-icon>
+                </button>
                   <div class="member-info">
                     <div class="member-name">
                       <strong>{{adherent.nom}} {{adherent.prenom}}</strong>
-                      @if (adherent.referentSection) { <span class="badge text-bg-info ms-1">Référent de section</span> }
+                      @if (adherent.referentSection) { <span class="badge text-bg-info ms-1">Gestionnaire de section</span> }
                       @if (adherent.referentActivite) { <span class="badge text-bg-info ms-1">Référent d’activité</span> }
                       @let displayedRoles = displayedRolesFor(adherent.roles);
                       @if (displayedRoles.length) {

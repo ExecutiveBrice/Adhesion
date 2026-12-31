@@ -5,7 +5,7 @@ import com.wild.corp.adhesion.models.*;
 import com.wild.corp.adhesion.models.resources.AdherentLite;
 import com.wild.corp.adhesion.repository.AdhesionRepository;
 import com.wild.corp.adhesion.repository.NotificationRepository;
-import com.wild.corp.adhesion.repository.PaiementRepository;
+import com.wild.corp.adhesion.repository.SectionRepository;
 import com.wild.corp.adhesion.repository.SectionListingSpecifications;
 import com.wild.corp.adhesion.utils.Status;
 import lombok.extern.slf4j.Slf4j;
@@ -17,8 +17,11 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.transaction.Transactional;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 
@@ -46,7 +49,7 @@ public class AdhesionServices {
     @Autowired
     AdhesionRepository adhesionRepository;
     @Autowired
-    PaiementRepository paiementRepository;
+    SectionRepository sectionRepository;
     @Autowired ActivityTeamService activityTeams;
     @Autowired
     NotificationRepository notificationRepository;
@@ -62,6 +65,36 @@ public class AdhesionServices {
     EmailService emailService;
     @Autowired
     PdfService pdfService;
+
+    public void requireMembershipManagement(Authentication actor, Long adhesionId) {
+        Adhesion adhesion = membershipForUpdate(adhesionId);
+        Section section = adhesion.getActivite() == null ? null : adhesion.getActivite().getSection();
+        if (isAdmin(actor) && sectionRepository.existsByReferents_Username(actor.getName())) {
+            return;
+        }
+        if (section == null || !sectionRepository.existsByIdAndReferents_Username(section.getId(), actor.getName())) {
+            throw new AccessDeniedException("Cette adhésion ne relève pas de vos sections");
+        }
+    }
+
+    public void requirePersonalMembershipAccess(Authentication actor, Long adhesionId) {
+        requirePersonalRegistrationAccess(actor, membershipForUpdate(adhesionId).getAdherent().getId());
+    }
+
+    public void requirePersonalRegistrationAccess(Authentication actor, Long adherentId) {
+        if (!isAdmin(actor) && !adherentServices.belongsToHousehold(adherentId, actor.getName())) {
+            throw new AccessDeniedException("Accès à cette inscription refusé");
+        }
+    }
+
+    private Adhesion membershipForUpdate(Long id) {
+        return adhesionRepository.findForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Adhésion introuvable"));
+    }
+
+    private boolean isAdmin(Authentication actor) {
+        return actor.getAuthorities().stream().anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
 
     public List<Adhesion> getLiteBySection(String section) {
         String[] sections = section.split("#", 2);
@@ -117,7 +150,7 @@ public class AdhesionServices {
                         .adresse(adhesion.getAdherent().getAdresse())
                         .derniereVisites(adhesion.getAdherent().getDerniereVisites())
                         .derniereModifs(adhesion.getAdherent().getDerniereModifs())
-                        .tribuId(adhesion.getAdherent().getTribu().getUuid())
+                        .tribuId(adhesion.getAdherent().getTribu() == null ? null : adhesion.getAdherent().getTribu().getUuid())
                         .build())
                 .activite(ActiviteLite.builder()
                         .nom(adhesion.getActivite().getNom())
@@ -252,26 +285,21 @@ public class AdhesionServices {
         return adhesion;
     }
 
+    @Transactional
     public void deletePaiement(Long adhesionId, Long paiementId) {
         Adhesion adhesion = adhesionRepository.findById(adhesionId).get();
-        adhesion.getPaiements().remove(paiementRepository.findById(paiementId).get());
-
-        paiementRepository.deleteById(paiementId);
+        adhesion.getPaiements().remove(requireMembershipPayment(adhesion, paiementId));
     }
 
     public Adhesion savePaiement(Long adhesionId, Paiement paiement) {
         Adhesion adhesion = adhesionRepository.findById(adhesionId).get();
 
         List<Paiement> paiements = adhesion.getPaiements();
-        if (paiements.contains(paiement)) {
-            paiements.stream().filter(paiement1 -> paiement1.getId().equals(paiement.getId()))
-                    .forEach(paiement1 -> {
-                                paiement1.setTypeReglement(paiement.getTypeReglement());
-                                paiement1.setMontant(paiement.getMontant());
-                                paiement1.setDateReglement(paiement.getDateReglement());
-                            }
-                    );
-
+        if (paiement.getId() != null) {
+            Paiement existing = requireMembershipPayment(adhesion, paiement.getId());
+            existing.setTypeReglement(paiement.getTypeReglement());
+            existing.setMontant(paiement.getMontant());
+            existing.setDateReglement(paiement.getDateReglement());
         } else {
             paiement.setDateReglement(now());
             paiement.setTypeReglement("HelloAsso");
@@ -280,6 +308,12 @@ public class AdhesionServices {
         }
 
         return saveMembership(adhesion);
+    }
+
+    private Paiement requireMembershipPayment(Adhesion adhesion, Long paiementId) {
+        return adhesion.getPaiements().stream().filter(paiement -> paiementId.equals(paiement.getId()))
+                .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Règlement introuvable dans cette adhésion"));
     }
 
 
@@ -471,7 +505,7 @@ public class AdhesionServices {
         if (Status.LICENCE_T.label.equals(nouveauStatut) && !Status.LICENCE_T.label.equals(adhesion.getStatutActuel())) {
             adhesion.setValidPaiementSecretariat(true);
             adhesion.setValidDocumentSecretariat(true);
-            adhesion.setAccords(null);
+            adhesion.getAccords().clear();
             adhesion.setInscrit(true);
         }
 

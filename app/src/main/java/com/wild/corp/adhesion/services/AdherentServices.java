@@ -144,8 +144,36 @@ public class AdherentServices {
     }
 
 
-    public AdherentLite update(AdherentLite frontAdherent) {
+    /** Returns true when the assignment grants access to profile fields only. */
+    public boolean prepareProfileUpdate(Authentication actor, AdherentLite profile) {
+        if (actor.getAuthorities().stream().anyMatch(authority ->
+                Set.of("ROLE_ADMIN", "ROLE_MEMBRECA").contains(authority.getAuthority()))) {
+            return false;
+        }
+        String username = actor.getName();
+        Long adherentId = profile.getId();
+        if (adherentId != null) {
+            if (belongsToHousehold(adherentId, username)) {
+                return false;
+            }
+            if (sectionRepository.existsByReferents_Username(username)) {
+                // L’édition d’une fiche ne permet pas de signer les accords d’un autre adhérent.
+                profile.setAccords(null);
+                return true;
+            }
+        } else if (profile.getTribuId() != null
+                && adherentRepository.existsByTribu_UuidAndUser_Username(profile.getTribuId(), username)) {
+            return false;
+        }
+        throw new AccessDeniedException("Accès à ce profil adhérent refusé");
+    }
 
+    public boolean belongsToHousehold(Long adherentId, String username) {
+        return adherentRepository.existsByIdAndUser_Username(adherentId, username)
+                || adherentRepository.existsByIdAndTribu_Adherents_User_Username(adherentId, username);
+    }
+
+    public AdherentLite update(AdherentLite frontAdherent, boolean profileOnly) {
         Optional<Adherent> indbAdherent = adherentRepository.findById(frontAdherent.getId());
         if (indbAdherent.isPresent()) {
             Adherent dataAdherent = indbAdherent.get();
@@ -179,7 +207,7 @@ public class AdherentServices {
 
 
             isComplet(dataAdherent);
-            return reduceAdherent(adherentRepository.save(indbAdherent.get()));
+            return reduceAdherent(adherentRepository.save(dataAdherent), profileOnly);
         }
 
         return null;
@@ -198,10 +226,9 @@ public class AdherentServices {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean canChangeEmail = authentication != null && authentication.isAuthenticated()
                 && authentication.getAuthorities().stream().anyMatch(authority ->
-                    "ROLE_SECRETAIRE".equals(authority.getAuthority())
-                            || "ROLE_ADMIN".equals(authority.getAuthority()));
+                    "ROLE_ADMIN".equals(authority.getAuthority()));
         if (!canChangeEmail) {
-            throw new AccessDeniedException("Seul un secrétaire ou un administrateur peut modifier l'adresse e-mail");
+            throw new AccessDeniedException("Seul un administrateur peut modifier l'adresse e-mail");
         }
         dataAdherent.getUser().setUsername(email);
     }
@@ -449,8 +476,8 @@ public class AdherentServices {
     }
 
     public Adherent getById(Long adherentId) {
-        Adherent indbAdherent = adherentRepository.findById(adherentId).get();
-        return indbAdherent;
+        return adherentRepository.findById(adherentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Adhérent introuvable"));
     }
 
 
@@ -572,35 +599,25 @@ public class AdherentServices {
                 .collect(Collectors.toList());
     }
 
-    public Page<AdherentFlat> getPage(String search, String activite, String activiteNm1, Pageable pageable) {
-        return getPage(search, activite, activiteNm1, pageable, null);
-    }
-
     public Page<AdherentFlat> getPage(String search, String activite, String activiteNm1,
-                                     Pageable pageable, Set<Long> allowedSectionIds) {
+                                     Pageable pageable, Set<Long> sectionIds) {
         Specification<Adherent> specification = (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
-            if (allowedSectionIds != null) {
-                predicates.add(SectionListingSpecifications.membresDesTribus(allowedSectionIds)
+            String activityPattern = StringUtils.isBlank(activite) ? null : "%" + activite.trim().toLowerCase() + "%";
+            if (!sectionIds.isEmpty() || activityPattern != null) {
+                predicates.add(SectionListingSpecifications.adherents(sectionIds, activityPattern)
                         .toPredicate(root, query, criteriaBuilder));
             }
             if (search != null && !search.isBlank()) {
                 String pattern = "%" + search.trim().toLowerCase() + "%";
+                Join<Adherent, User> user = root.join("user", JoinType.LEFT);
                 predicates.add(criteriaBuilder.or(
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("nom")), pattern),
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("prenom")), pattern),
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("telephone")), pattern),
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("adresse")), pattern),
                         criteriaBuilder.like(criteriaBuilder.lower(root.get("ville")), pattern),
-                        criteriaBuilder.like(criteriaBuilder.lower(root.get("user").get("username")), pattern)
-                ));
-            }
-            if (activite != null && !activite.isBlank()) {
-                String pattern = "%" + activite.trim().toLowerCase() + "%";
-                Join<Adherent, Adhesion> adhesions = root.join("adhesions", JoinType.LEFT);
-                Join<Adhesion, Activite> activites = adhesions.join("activite", JoinType.LEFT);
-                predicates.add(criteriaBuilder.or(
-                        criteriaBuilder.like(criteriaBuilder.lower(activites.get("nom")), pattern)
+                        criteriaBuilder.like(criteriaBuilder.lower(user.get("username")), pattern)
                 ));
             }
             if (activiteNm1 != null && !activiteNm1.isBlank()) {
@@ -629,8 +646,9 @@ public class AdherentServices {
         AdherentFlat adherentFlat = new AdherentFlat();
 
         StringBuilder adhesions = new StringBuilder();
-        adherent.getAdhesions().forEach(adhesion -> adhesions.append(adhesion.getActivite().getNom())
-                .append(" ").append(adhesion.getActivite().getHoraire()).append("\n\r"));
+        adherent.getAdhesions().stream()
+                .map(Adhesion::getActivite)
+                .forEach(activite -> adhesions.append(activite.getNom()).append(" ").append(activite.getHoraire()).append("\n\r"));
         adherentFlat.setAdhesions(adhesions.toString());
 
         StringBuilder activitesNm1 = new StringBuilder();
@@ -659,7 +677,7 @@ public class AdherentServices {
         adherentFlat.setNomPrenom((Objects.equals(adherent.getNom(), "") ? "zzzz" : adherent.getNom())
                 + (Objects.equals(adherent.getPrenom(), "") ? "zzzz" : adherent.getPrenom()));
         adherentFlat.setLieuNaissance(adherent.getLieuNaissance());
-        adherentFlat.setTribuId(adherent.getTribu().getUuid());
+        adherentFlat.setTribuId(adherent.getTribu() == null ? null : adherent.getTribu().getUuid());
         adherentFlat.setRoles(adherent.getUser() != null && adherent.getUser().getRoles() != null
                 ? adherent.getUser().getRoles().stream().toList() : List.of());
         adherentFlat.setReferentActivite(!adherent.getActivitesReferent().isEmpty());
@@ -677,14 +695,22 @@ public class AdherentServices {
     }
 
     private AdherentLite reduceAdherent(Adherent adherent) {
+        return reduceAdherent(adherent, false);
+    }
+
+    private AdherentLite reduceAdherent(Adherent adherent, boolean profileOnly) {
+        Tribu tribu = adherent.getTribu();
 
         StringBuilder activites = new StringBuilder();
-        adherent.getAdhesions().forEach(adhesion -> activites.append(adhesion.getActivite().getNom() + " " + adhesion.getActivite().getHoraire() + "\n\r"));
+        if (!profileOnly) {
+            adherent.getAdhesions().forEach(adhesion -> activites.append(adhesion.getActivite().getNom())
+                    .append(" ").append(adhesion.getActivite().getHoraire()).append("\n\r"));
+        }
 
         AdherentLite adherentLite = AdherentLite.builder()
                 .id(adherent.getId())
                 .prenom(adherent.getPrenom())
-                .adhesions(adhesionServices.reduceAdhesions(adherent.getAdhesions()))
+                .adhesions(profileOnly ? Set.of() : adhesionServices.reduceAdhesions(adherent.getAdhesions()))
                 .nom(adherent.getNom())
                 .genre(adherent.getGenre())
                 .completAdhesion(adherent.getCompletAdhesion())
@@ -704,12 +730,14 @@ public class AdherentServices {
                 .emailRepresentant(adherent.getEmailRepresentant())
                 .lieuNaissance(adherent.getLieuNaissance())
                 .naissance(adherent.getNaissance())
-                .tribuId(adherent.getTribu().getUuid())
-                .tribuSize(adherent.getTribu().getAdherents().size())
+                .tribuId(tribu == null ? null : tribu.getUuid())
+                .tribuSize(tribu == null ? 0 : tribu.getAdherents().size())
                 .accords(adherent.getAccords())
-                .activitesNm1(adherent.getActivitesNm1())
+                .activitesNm1(profileOnly ? List.of() : adherent.getActivitesNm1())
                 .activites(activites.toString())
-                .lien(frontendBaseUrl.replaceAll("/+$", "") + "/profil/" + adherent.getTribu().getUuid() + "?adherentId=" + adherent.getId())
+                .lien(frontendBaseUrl.replaceAll("/+$", "") + (tribu == null
+                        ? "/profil/fiche/" + adherent.getId()
+                        : "/profil/" + tribu.getUuid() + "?adherentId=" + adherent.getId()))
                 .build();
         if (adherent.getUser() != null) {
 
@@ -722,6 +750,7 @@ public class AdherentServices {
     }
 
     private AdherentLite ReduceRepresentant(Adherent adherent) {
+        User user = adherent.getUser();
         AdherentLite adherentLite = AdherentLite.builder()
                 .id(adherent.getId())
                 .prenom(adherent.getPrenom())
@@ -732,16 +761,18 @@ public class AdherentServices {
                 .adresse(adherent.getAdresse())
                 .codePostal(adherent.getCodePostal())
                 .ville(adherent.getVille())
-                .email(Boolean.TRUE.equals(adherent.getEmailRepresentant()) && adherent.getRepresentant() != null ? adherent.getRepresentant().getUser().getUsername() : adherent.getUser().getUsername())
+                .email(user == null ? null : user.getUsername())
                 .telephone(adherent.getTelephone())
                 .mineur(adherent.getMineur())
                 .telephoneRepresentant(adherent.getTelephoneRepresentant())
                 .adresseRepresentant(adherent.getAdresseRepresentant())
                 .emailRepresentant(adherent.getEmailRepresentant())
                 .build();
-        UserLite userLite = new UserLite();
-        userLite.setUsername(adherent.getUser().getUsername());
-        adherentLite.setUser(userLite);
+        if (user != null) {
+            UserLite userLite = new UserLite();
+            userLite.setUsername(user.getUsername());
+            adherentLite.setUser(userLite);
+        }
         return adherentLite;
     }
 
@@ -794,12 +825,12 @@ public class AdherentServices {
 
     private boolean hasAdministrativeRole(Adherent adherent) {
         if (adherent.getUser() != null) {
-            return adherent.getUser().getRoles().stream().anyMatch(role ->
+            return (adherent.getUser().getId() != null && sectionRepository.existsByReferents_Id(adherent.getUser().getId()))
+                    || adherent.getUser().getRoles().stream().anyMatch(role ->
                     role == ROLE_ADMIN
                             || role == ROLE_BUREAU
                             || role == ROLE_MEMBRECA
                             || role == ROLE_COMPTABLE
-                            || role == ROLE_SECRETAIRE
                             || role == ROLE_ENCADRANT
             );
         }

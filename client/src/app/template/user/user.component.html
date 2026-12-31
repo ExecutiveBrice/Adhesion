@@ -95,7 +95,7 @@
             adherent.telephone}}
           </div>
           <div class="col-12 attribute">
-            <u>Email :</u> {{adherent.emailRepresentant ? adherent.representant.user.username :
+            <u>Email :</u> {{adherent.emailRepresentant ? adherent.representant.user?.username :
             adherent.user.username}}
           </div>
           <div class="col-12 attribute">
@@ -208,7 +208,7 @@
               }
               <label for="naissance">Date de naissance <span class="orange" container="body">*</span></label>
               <input type="date" class="form-control" name="naissance" [(ngModel)]="adherent.naissance"
-                (change)="udpadteMineur(adherent)" #naissance="ngModel" required />
+                (change)="udpadteMineur(adherent)" #naissance="ngModel" [required]="!profilTiers" />
               @if (naissance.errors && f.submitted) {
                 <div class="alert-danger">
                   @if (naissance.errors.required) {
@@ -220,7 +220,7 @@
             <div class="form-group">
               <label for="lieuNaissance">Lieu de naissance <span class="orange" container="body">*</span></label>
               <input type="text" class="form-control" name="lieuNaissance" [(ngModel)]="adherent.lieuNaissance"
-                #lieuNaissance="ngModel" placeholder="num du département" required />
+                #lieuNaissance="ngModel" placeholder="num du département" [required]="!profilTiers" />
               @if (lieuNaissance.errors && f.submitted) {
                 <div class="alert-danger">
                   @if (lieuNaissance.errors.required) {
@@ -231,7 +231,7 @@
             </div>
             <div class="col-12 header">
               Accords
-              @if (showAdmin || showSecretaire) {
+              @if (showAdmin) {
                 <div ngbDropdown id="icon">
                   <div id="dropdownBasic1" ngbDropdownToggle>
                     Ajouter un accord <fa-icon [icon]="faSquarePlus" container="body"></fa-icon>
@@ -252,38 +252,41 @@
                 <button type="button" class="btn btn-link" (click)="initialiserAccords()">Réessayer</button>
               </div>
             }
-            @if (!accordsAdherentEnregistres(adherent)) {
+            @if (!profilTiers && !accordsAdherentEnregistres(adherent)) {
               <p class="orange">Enregistrez la fiche adhérent pour valider vos choix concernant les données personnelles et le droit à l'image avant d'ajouter une activité.</p>
             }
-            @for (accord of adherent.accords | orderBy:'id':false ; track accord) {
+            @if (profilTiers && !adherent.accords?.length) {
+              <p>Aucun accord enregistré.</p>
+            }
+            @for (accord of adherent.accords | orderBy:'id':false; track accord) {
               <div class="high-row">
-                @if (accord.datePassage == null) {
+                @if (accord.datePassage == null && profilTiers) {
+                  <span>{{accord.title || accord.nom}} · En attente de validation</span>
+                  <fa-icon (click)="openAccordModal(accord, true)" class="pointer orange" [icon]="faCircleQuestion"></fa-icon>
+                } @else if (accord.datePassage == null) {
                   <div class="form-check form-switch">
                     <input class="form-check-input big-checkbox" [disabled]="!accord.refusable" [(ngModel)]="accord.etat"
                       type="checkbox" role="switch" [ngModelOptions]="{standalone: true}">
-                    {{accord.etat?accord.valide:accord.refus}} <fa-icon (click)="openAccordModal(accord, true)"
-                  class="pointer orange fa-2xl" [icon]="faCircleQuestion"></fa-icon>
-                </div>
-              }
-              @if (accord.datePassage != null) {
-                <div>
-                  @if (showAdmin || showSecretaire) {
-                    <fa-icon [icon]="faSquareMinus"
-                    (click)="retraitAccord(adherent,accord)"></fa-icon>
-                  }
-                  @if (accord.etat == true) {
-                    <fa-icon class="green fa-2xl" [icon]="faCircleCheck"></fa-icon>
-                  }
-                  @if (accord.etat == false) {
-                    <fa-icon class="orange fa-2xl" [icon]="faCircleXmark"></fa-icon>
-                  }
-                  {{accord.title}} {{accord.etat?"accepté":"refusé"}} le {{accord.datePassage | date: 'dd/MM/yyyy'}}
-                  <fa-icon (click)="openAccordModal(accord, true)" class="pointer orange"
-                  [icon]="faCircleQuestion"></fa-icon>
-                </div>
-              }
-            </div>
-          }
+                    {{accord.etat ? accord.valide : accord.refus}}
+                    <fa-icon (click)="openAccordModal(accord, true)" class="pointer orange fa-2xl" [icon]="faCircleQuestion"></fa-icon>
+                  </div>
+                } @else {
+                  <div>
+                    @if (showAdmin) {
+                      <fa-icon [icon]="faSquareMinus" (click)="retraitAccord(adherent, accord)"></fa-icon>
+                    }
+                    @if (accord.etat == true) {
+                      <fa-icon class="green fa-2xl" [icon]="faCircleCheck"></fa-icon>
+                    }
+                    @if (accord.etat == false) {
+                      <fa-icon class="orange fa-2xl" [icon]="faCircleXmark"></fa-icon>
+                    }
+                    {{accord.title}} {{accord.etat ? "accepté" : "refusé"}} le {{accord.datePassage | date:'dd/MM/yyyy'}}
+                    <fa-icon (click)="openAccordModal(accord, true)" class="pointer orange" [icon]="faCircleQuestion"></fa-icon>
+                  </div>
+                }
+              </div>
+            }
         </div>
         <div [ngClass]="!pageMode && adherent.completAdhesion ? 'col-12' : ' col-12 col-sm-6'">
           <div class="col-12 header">
@@ -336,7 +339,7 @@
                 [disabled]="!!adherent.id && !canChangeEmail"
                 id="emailRepresentant" name="darkmode" value="yes">
               <label class="form-check-label" for="emailRepresentant">Utiliser le mail du représentant légal ?<br />
-                <i>({{adherent.representant.user.username}})</i></label>
+                <i>({{adherent.representant.user?.username}})</i></label>
               </div>
             </div>
           }
@@ -345,8 +348,8 @@
               <label for="email">Email @if (adherent.id) { <span class="orange">*</span> }</label>
               <input type="email" class="form-control" name="email" [(ngModel)]="adherent.user.username"
                 (ngModelChange)="adherent.user.username = cleaning(adherent.user.username)"
-                (ngModelBlur)="adherent.user.username = cleaning(adherent.user.username)" [required]="!!adherent.id" minlength="10"
-                #email="ngModel" ngModel email
+                (ngModelBlur)="adherent.user.username = cleaning(adherent.user.username)" [required]="!!adherent.id && !profilTiers" [minlength]="profilTiers ? 0 : 10"
+                #email="ngModel" [ngModelOptions]="{standalone: profilTiers}" ngModel email
                 [readonly]="!!adherent.id && !canChangeEmail" />
               @if (!adherent.id) {
                 <small class="text-body-secondary">Facultatif : sans e-mail, l’adhérent reste accessible depuis le menu de sélection de votre tribu.</small>
@@ -419,7 +422,7 @@
               @if (!adherent.adresseRepresentant ) {
                 <div class="form-group">
                   <label for="adresse">Adresse <span class="orange" container="body">*</span></label>
-                  <input type="text" class="form-control" name="adresse" [(ngModel)]="adherent.adresse" required
+                  <input type="text" class="form-control" name="adresse" [(ngModel)]="adherent.adresse" [required]="!profilTiers"
                     minlength="10" maxlength="200" #adresse="ngModel" />
                   @if (adresse.errors && f.submitted) {
                     <div class="alert-danger">
@@ -443,7 +446,7 @@
               @if (!adherent.adresseRepresentant ) {
                 <div class="form-group">
                   <label for="codePostal">Code Postal <span class="orange" container="body">*</span></label>
-                  <input type="text" class="form-control" name="codePostal" [(ngModel)]="adherent.codePostal" required
+                  <input type="text" class="form-control" name="codePostal" [(ngModel)]="adherent.codePostal" [required]="!profilTiers"
                     minlength="5" maxlength="7" #codePostal="ngModel" />
                   @if (codePostal.errors && f.submitted) {
                     <div class="alert-danger">
@@ -467,7 +470,7 @@
               @if (!adherent.adresseRepresentant ) {
                 <div class="form-group">
                   <label for="ville">Ville <span class="orange" container="body">*</span></label>
-                  <input type="text" class="form-control" name="ville" [(ngModel)]="adherent.ville" required minlength="4"
+                  <input type="text" class="form-control" name="ville" [(ngModel)]="adherent.ville" [required]="!profilTiers" minlength="4"
                     maxlength="200" #ville="ngModel" />
                   @if (ville.errors && f.submitted) {
                     <div class="alert-danger">
@@ -488,13 +491,13 @@
                   }
                 </div>
               }
-              @if (!accordsAdherentRenseignes(adherent) || !isAdherentComplet(adherent)) {
+              @if (!peutEnregistrerFiche(adherent)) {
                 <div class="orange">
                   <span class="orange">* champs obligatoires</span>
                 </div>
               }
               <div class="form-group fullSize">
-                <button [disabled]="!accordsAdherentRenseignes(adherent) || !isAdherentComplet(adherent)"
+                <button [disabled]="!peutEnregistrerFiche(adherent)"
                 class="btn btn-primary btn-block col-12 ">Enregistrer</button>
               </div>
               @if (!isRepresentant) {
@@ -518,11 +521,16 @@
 <ng-template #documentsTemplate>
         <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span class="header">Documents :</span>
-          <button type="button" class="btn btn-regenerate-attestation btn-sm d-inline-flex align-items-center gap-2 text-decoration-none" data-action="regenerate-documents" (click)="regenerate(adherent)">
-            <fa-icon [icon]="faRefresh" aria-hidden="true"></fa-icon>
-            Recréer mon attestation
-          </button>
+          @if (!profilTiers) {
+            <button type="button" class="btn btn-regenerate-attestation btn-sm d-inline-flex align-items-center gap-2 text-decoration-none" data-action="regenerate-documents" (click)="regenerate(adherent)">
+              <fa-icon [icon]="faRefresh" aria-hidden="true"></fa-icon>
+              Recréer mon attestation
+            </button>
+          }
         </div>
+        @if (pageMode && !adherent.documents?.length) {
+          <div>Aucun document.</div>
+        }
         @for (document of adherent.documents | orderBy:'id':false ; track document) {
           <div class="col-12 ligne pointer">
             <div class="row">
@@ -530,20 +538,27 @@
                 <fa-icon class="green fa-2xl" [icon]="faEye"></fa-icon>
                 {{document}}
               </div>
-              <div class="col-2 pointer" (click)="deleteDoc(document)">
-                <fa-icon [icon]="faSquareMinus"></fa-icon>
-              </div>
+              @if (!profilTiers) {
+                <div class="col-2 pointer" (click)="deleteDoc(document)">
+                  <fa-icon [icon]="faSquareMinus"></fa-icon>
+                </div>
+              }
             </div>
           </div>
         }
-        <div class="col-12 pointer" (click)="openAddPDFModal(adherent)">
-          Ajouter un document <fa-icon class="orange fa-xl" [icon]="faSquarePlus" container="body"></fa-icon>
-        </div>
+        @if (!profilTiers) {
+          <div class="col-12 pointer" (click)="openAddPDFModal(adherent)">
+            Ajouter un document <fa-icon class="orange fa-xl" [icon]="faSquarePlus" container="body"></fa-icon>
+          </div>
+        }
 </ng-template>
 <ng-template #previousActivitiesTemplate>
       <div class="col-12 header">
         Activités de l'année dernière:
       </div>
+      @if (pageMode && adherent.activitesNm1.length === 0) {
+        <div>Aucune activité l’année dernière.</div>
+      }
       @if (adherent.activitesNm1.length > 0) {
         <div class="col-12 ">
           @for (activiteNm1 of adherent.activitesNm1 | simplefilter:'horaire':['Mineur','Majeur'] | orderBy:'id':true; track activiteNm1) {
@@ -555,10 +570,12 @@
                     <b class="header"> {{activiteNm1.nom}}</b><br>
                     <i>{{ activiteNm1.horaire }}</i>
                   </div>
-                  <div class="col-4 ">
-                    <span type='button'
-                    class="btn btn-primary alod btn-independent" (click)="choisir(adherent, activiteNm1.activiteId)">Renouveler</span>
-                  </div>
+                  @if (!profilTiers) {
+                    <div class="col-4">
+                      <span type='button' class="btn btn-primary alod btn-independent"
+                        (click)="choisir(adherent, activiteNm1.activiteId)">Renouveler</span>
+                    </div>
+                  }
                 </div>
               </div>
             </div>
@@ -567,7 +584,7 @@
       }
 </ng-template>
 <ng-template #currentActivitiesTemplate>
-  @if (adherent.completAdhesion && accordsAdherentEnregistres(adherent)) {
+  @if (pageMode || (adherent.completAdhesion && accordsAdherentEnregistres(adherent))) {
     <div [ngClass]="pageMode ? 'col-12' : 'col-12 col-sm-6'">
       <div class="row">
         <div class="col-12 ">
@@ -575,14 +592,18 @@
             <div class="col-6 header">
               {{ pageMode ? 'Activités de cette année :' : 'Activités :' }}
             </div>
-            <div class="col-6" (click)="choixActivites(adherent)">
-              <div class="col-12 btn-group btn-group-sm" role="group" aria-label="rgpd">
-                <div type='button' class="btn btn-block btn-primary">
-                Ajouter une nouvelle activité</div>
+            @if (!profilTiers && adherent.completAdhesion && accordsAdherentEnregistres(adherent)) {
+              <div class="col-6" (click)="choixActivites(adherent)">
+                <div class="col-12 btn-group btn-group-sm" role="group" aria-label="rgpd">
+                  <div type='button' class="btn btn-block btn-primary">Ajouter une nouvelle activité</div>
+                </div>
               </div>
-            </div>
+            }
           </div>
         </div>
+        @if (pageMode && adherent.adhesions.length === 0) {
+          <div>Aucune adhésion.</div>
+        }
         @if (adherent.adhesions.length > 0) {
           <div class="col-12 ">
             @for (adhesion of adherent.adhesions | orderBy:'id':true; track adhesion) {
@@ -592,12 +613,12 @@
                     <div class="col-12 d-flex align-items-center gap-2">
                       <div class="header activity-name">{{adhesion.activite.nom}}</div>
                       <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        @if (adhesion.statutActuel != 'Validée' || adhesion.statutActuel != 'Licence générée' || adhesion.statutActuel != 'Licence T' ) {
+                        @if (!profilTiers && (adhesion.statutActuel != 'Validée' || adhesion.statutActuel != 'Licence générée' || adhesion.statutActuel != 'Licence T')) {
                           <button type="button" class="btn btn-danger btn-sm" (click)="suppressionAdhesionModal(adhesion)">
                             supprimer
                           </button>
                         }
-                        @if (showAdmin || showSecretaire) {
+                        @if (showAdmin) {
                           <div  ngbDropdown>
                             <button type="button" class="btn btn-change-activity btn-sm" id="dropdownBasic1" ngbDropdownToggle>
                               Changer
@@ -647,8 +668,29 @@
                         }
                       </div>
                     </div>
-                    <div class="col-12 ">
-                      <i>Statut : {{ adhesion.statutActuel }}</i>
+                    <div class="col-12">
+                      @if (peutGererAdhesion(adhesion)) {
+                        <label class="form-label" [for]="'statut-adhesion-' + adhesion.id">Statut</label>
+                        <select #statutAdhesion class="form-select form-select-sm" [id]="'statut-adhesion-' + adhesion.id"
+                          [value]="adhesion.statutActuel" [disabled]="adhesionsEnCoursDeModification.has(adhesion.id)"
+                          (change)="modifierStatutAdhesion(adhesion, statutAdhesion)">
+                          @for (statut of statutsPourAdhesion(adhesion); track statut) {
+                            <option [value]="statut" [selected]="statut === adhesion.statutActuel">{{statut}}</option>
+                          }
+                        </select>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                          <button type="button" class="btn btn-sm btn-outline-primary"
+                            [disabled]="adhesionsEnCoursDeModification.has(adhesion.id)" (click)="validerPaiementAdhesion(adhesion)">
+                            {{adhesion.validPaiementSecretariat ? 'Paiement à vérifier' : 'Valider le paiement'}}
+                          </button>
+                          <button type="button" class="btn btn-sm btn-outline-primary"
+                            [disabled]="adhesionsEnCoursDeModification.has(adhesion.id)" (click)="validerDocumentsAdhesion(adhesion)">
+                            {{adhesion.validDocumentSecretariat ? 'Documents à vérifier' : 'Valider les documents'}}
+                          </button>
+                        </div>
+                      } @else {
+                        <i>Statut : {{ adhesion.statutActuel }}</i>
+                      }
                     </div>
                     @if (adhesion.dateChangementStatut || adhesion.dateAjoutPanier) {
                       <div class="col-12 ">
@@ -661,13 +703,13 @@
                     @if (adhesion.surClassement) {
                       <div class="col-6 ">
                         <i>surclassement : {{ adhesion.surClassement.horaire }}</i>
-                        @if ((showAdmin || showSecretaire) && adhesion.surClassement) {
+                        @if ((showAdmin) && adhesion.surClassement) {
                           <fa-icon class="pointer"
                           [icon]="faSquareMinus" (click)="removeSurclassement(adhesion)" container="body"></fa-icon>
                         }
                       </div>
                     }
-                    @if ((showAdmin || showSecretaire) &&  activites.length > 0) {
+                    @if ((showAdmin) &&  activites.length > 0) {
                       <div ngbDropdown id="icon"
                         class="col-6 ">
                         <div id="dropdownBasic1" ngbDropdownToggle>
@@ -723,14 +765,14 @@
                     }
                     @if (adhesion.activite.section?.type == 'COMPETITION') {
                       <div>
-                        @if (adhesion.statutActuel == 'Attente validation adhérent') {
+                        @if (!profilTiers && adhesion.statutActuel == 'Attente validation adhérent') {
                           <div class="form-check form-switch">
                             <input class="form-check-input big-checkbox" [(ngModel)]="adhesion.dejaLicencie" type="checkbox"
                               role="switch" [ngModelOptions]="{standalone: true}" (click)="updateDejaLicencie(adhesion)">
                             {{adhesion.dejaLicencie?"J'ai déjà été licencié FFBB":"Je n'ai jamais été licencié FFBB"}}
                           </div>
                         }
-                        @if (adhesion.statutActuel != 'Attente validation adhérent') {
+                        @if (profilTiers || adhesion.statutActuel != 'Attente validation adhérent') {
                           <div>
                             @if (adhesion.dejaLicencie == true) {
                               <fa-icon class="green fa-2xl"
@@ -747,7 +789,7 @@
                     }
                     <div class="col-12 header">
                       Accords
-                      @if (showAdmin || showSecretaire) {
+                      @if (showAdmin) {
                         <div ngbDropdown id="icon">
                           <div id="dropdownBasic1" ngbDropdownToggle>
                             Ajouter un accord <fa-icon [icon]="faSquarePlus" container="body"></fa-icon>
@@ -771,11 +813,11 @@
                       <div class="high-row">
                         @if (accord.datePassage == null) {
                           <div class="form-check form-switch">
-                            <input class="form-check-input big-checkbox" [disabled]="!accord.refusable"
+                            <input class="form-check-input big-checkbox" [disabled]="profilTiers || !accord.refusable"
                               [(ngModel)]="accord.etat" type="checkbox" role="switch" [ngModelOptions]="{standalone: true}">
                             {{accord.etat?accord.valide:accord.refus}} <fa-icon (click)="openAccordModal(accord, true)"
                           class="pointer orange fa-2xl" [icon]="faCircleQuestion "></fa-icon>
-                          @if (showAdmin || showSecretaire) {
+                          @if (showAdmin) {
                             <fa-icon [icon]="faSquareMinus"
                             (click)="retraitAccordAdhesion(adhesion,accord)"></fa-icon>
                           }
@@ -783,7 +825,7 @@
                       }
                       @if (accord.datePassage != null) {
                         <div>
-                          @if (showAdmin || showSecretaire) {
+                          @if (showAdmin) {
                             <fa-icon [icon]="faSquareMinus"
                             (click)="retraitAccordAdhesion(adhesion,accord)"></fa-icon>
                           }
@@ -802,13 +844,13 @@
                   }
                   <div class="col-12 ">
                     <div class="row align-items-center fullSize">
-                      @if (adhesion.statutActuel == 'Attente validation adhérent' && !isAllAccordsDone(adhesion.accords)) {
+                      @if (!profilTiers && adhesion.statutActuel == 'Attente validation adhérent' && !isAllAccordsDone(adhesion.accords)) {
                         <div
                           type='button' class="btn btn-independent btn-outline-danger col-12" disabled>
                           Enregistrer mon adhésion
                         </div>
                       }
-                      @if (adhesion.statutActuel == 'Attente validation adhérent' && isAllAccordsDone(adhesion.accords)) {
+                      @if (!profilTiers && adhesion.statutActuel == 'Attente validation adhérent' && isAllAccordsDone(adhesion.accords)) {
                         <div
                           type='button' class="btn btn-primary btn-independent col-12" (click)="updateAdhesion(adhesion)">
                           Enregistrer mon adhésion

@@ -31,7 +31,7 @@ export interface AdherentUpdate {
   adresseRepresentant: boolean;
   telephoneRepresentant: boolean;
   emailRepresentant: boolean;
-  tribuId: string;
+  tribuId: string | null;
   representant: { id: number } | null;
   user: { username: string } | null;
   accords: Array<{
@@ -117,7 +117,8 @@ export class AdherentService {
     return this.http.get<AdherentFlat[]>(API_URL + 'allFlat', { responseType: 'json' });
   }
 
-  getPage(page: number, size: number, search = '', activite = '', activiteNm1 = '', managed = false): Observable<AdherentPage> {
+  getPage(page: number, size: number, search = '', activite = '', activiteNm1 = '',
+          managed = false, sectionIds: number[] = []): Observable<AdherentPage> {
     const params = new HttpParams()
       .set('page', page)
       .set('size', size)
@@ -125,7 +126,8 @@ export class AdherentService {
       .set('activite', activite)
       .set('activiteNm1', activiteNm1)
       .set('sort', 'nom,asc')
-      .append('sort', 'prenom,asc');
+      .append('sort', 'prenom,asc')
+      .appendAll({ sectionIds });
     return this.http.get<AdherentPage>(API_URL + (managed ? 'managed/page' : 'page'), {params, responseType: 'json'});
   }
 
@@ -143,6 +145,10 @@ export class AdherentService {
     return this.http.get<Adherent>(API_URL + 'getById', {params, responseType: 'json' });
   }
 
+
+  getEditableProfile(adherentId: number): Observable<Adherent> {
+    return this.http.get<Adherent>(API_URL + 'managed/profile', { params: { adherentId } });
+  }
 
   getByRole(role: ERole): Observable<AdherentLite[]> {
     let params = new HttpParams().set('role', role);

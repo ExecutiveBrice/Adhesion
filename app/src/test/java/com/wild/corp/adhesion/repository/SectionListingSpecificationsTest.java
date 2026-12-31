@@ -9,6 +9,7 @@ import org.springframework.test.context.ContextConfiguration;
 
 import java.util.Set;
 import java.util.UUID;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,9 +23,10 @@ class SectionListingSpecificationsTest {
     @Autowired private AdhesionRepository adhesions;
     @Autowired private AdherentRepository adherents;
     @Autowired private ActiviteRepository activites;
+    @Autowired private SeanceRepository seances;
 
     @Test
-    void restrictsMembershipsToManagedSectionsAndMembersToTheirTribes() {
+    void filtersMembersByTheirOwnRegistrationInTheSelectedSections() {
         Section managed = section("Basket");
         Section other = section("Danse");
         Activite basket = activity(managed);
@@ -33,19 +35,49 @@ class SectionListingSpecificationsTest {
         Tribu family = tribe();
         Adherent registered = member("Inscrit", family);
         Adherent sibling = member("Fratrie", family);
+        membership(sibling, danse);
         Adhesion managedMembership = membership(registered, basket);
         Tribu anotherFamily = tribe();
         Adherent outside = member("Externe", anotherFamily);
         membership(outside, danse);
+        membership(registered, danse);
+        member("Sans activité", anotherFamily);
         em.flush();
         em.clear();
 
         assertThat(adhesions.findAll(SectionListingSpecifications.adhesions(Set.of(managed.getId()))))
                 .extracting(Adhesion::getId).containsExactly(managedMembership.getId());
-        assertThat(adherents.findAll(SectionListingSpecifications.membresDesTribus(Set.of(managed.getId()))))
-                .extracting(Adherent::getId).containsExactlyInAnyOrder(registered.getId(), sibling.getId());
+        assertThat(adherents.findAll(SectionListingSpecifications.adherents(Set.of(managed.getId()), null)))
+                .extracting(Adherent::getId).containsExactly(registered.getId());
+        assertThat(adherents.findAll(SectionListingSpecifications.adherents(Set.of(other.getId()), null)))
+                .extracting(Adherent::getId).containsExactlyInAnyOrder(registered.getId(), sibling.getId(), outside.getId());
+        assertThat(adherents.findAll(SectionListingSpecifications.adherents(Set.of(managed.getId()), "%danse%")))
+                .isEmpty();
+        assertThat(adherents.findAll()).hasSize(4);
         assertThat(activites.findAll(SectionListingSpecifications.activites(Set.of(managed.getId()))))
                 .extracting(Activite::getId).containsExactly(basket.getId());
+    }
+
+    @Test
+    void attendanceQueriesCheckSectionAssignmentsAtTheSelectedDateAndForDirectAccess() {
+        User manager = new User("gestionnaire@example.test", "password");
+        em.persist(manager);
+        Section managed = section("Basket");
+        managed.getReferents().add(manager);
+        Activite basket = activity(managed);
+        Activite danse = activity(section("Danse"));
+        LocalDate day = LocalDate.of(2026, 9, 2);
+        Seance accessible = session(basket, day);
+        Seance outside = session(danse, day);
+        Seance tomorrow = session(basket, day.plusDays(1));
+        em.flush();
+        em.clear();
+
+        assertThat(seances.findByManagedSectionAndDate(manager.getUsername(), day.atStartOfDay(), day.plusDays(1).atStartOfDay()))
+                .extracting(Seance::getId).containsExactly(accessible.getId());
+        assertThat(seances.findByIdAndManagedSection(tomorrow.getId(), manager.getUsername())).isPresent();
+        assertThat(seances.findByIdAndManagedSection(outside.getId(), manager.getUsername())).isEmpty();
+        assertThat(seances.findByIdAndManagedSection(accessible.getId(), "other@example.test")).isEmpty();
     }
 
     @Test
@@ -93,6 +125,15 @@ class SectionListingSpecificationsTest {
         team.getEncadrants().add(coach);
         em.persist(team);
         return team;
+    }
+
+    private Seance session(Activite activity, LocalDate day) {
+        Seance seance = new Seance();
+        seance.setActivite(activity);
+        seance.setDebut(day.atTime(18, 0));
+        seance.setFin(day.atTime(19, 0));
+        em.persist(seance);
+        return seance;
     }
 
     private Section section(String name) {

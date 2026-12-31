@@ -35,6 +35,7 @@ import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -149,7 +150,7 @@ class ActiviteServicesTest {
                 .thenReturn(Page.empty(PageRequest.of(0, 20)));
 
         activiteServices.getManagedPage("referent@example.org", "", null, null, null, null, "",
-                PageRequest.of(0, 20));
+                PageRequest.of(0, 20), Set.of());
 
         verify(activiteRepository).findAll(any(Specification.class), any(Pageable.class));
         verify(activiteRepository, never()).findAll(any(Pageable.class));
@@ -193,26 +194,23 @@ class ActiviteServicesTest {
         when(sectionRepository.findManagedByUsername("membre@example.org")).thenReturn(List.of());
 
         assertThatThrownBy(() -> activiteServices.getManagedPage("membre@example.org", "", null, null,
-                null, null, "", PageRequest.of(0, 20)))
+                null, null, "", PageRequest.of(0, 20), Set.of()))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("403");
         org.mockito.Mockito.verifyNoInteractions(activiteRepository);
     }
 
     @Test
-    void coachWithoutManagedSectionsCanReadAnEmptyScopedPageButCannotSaveActivities() {
-        var coach = new com.wild.corp.adhesion.models.User("coach@example.org", "password");
-        coach.getRoles().add(ERole.ROLE_ENCADRANT);
-        when(userRepository.findByUsername(coach.getUsername())).thenReturn(Optional.of(coach));
-        when(activiteRepository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenReturn(Page.empty(PageRequest.of(0, 20)));
-
-        assertThat(activiteServices.getManagedPage(coach.getUsername(), "Danse", null, null,
-                null, null, "", PageRequest.of(0, 20)).getTotalElements()).isZero();
-        verify(activiteRepository, never()).findAll(any(Pageable.class));
-        assertThatThrownBy(() -> activiteServices.saveManaged(coach.getUsername(), new Activite()))
+    void sectionAssignmentIsRequiredBeforeCheckingOtherActivityRoles() {
+        String coach = "coach@example.org";
+        assertThatThrownBy(() -> activiteServices.getManagedPage(coach, "Danse", null, null,
+                null, null, "", PageRequest.of(0, 20), Set.of()))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                 .hasMessageContaining("403");
+        assertThatThrownBy(() -> activiteServices.saveManaged(coach, new Activite()))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("403");
+        org.mockito.Mockito.verifyNoInteractions(userRepository, activiteRepository);
     }
 
     @Test
@@ -267,7 +265,7 @@ class ActiviteServicesTest {
                 .thenReturn(new PageImpl<>(List.of(activite), PageRequest.of(1, 10), 21));
 
         Page<Activite> resultat = activiteServices.getPage(" ", null, null, null, null, "",
-                PageRequest.of(1, 10, Sort.by("tarif")));
+                PageRequest.of(1, 10, Sort.by("tarif")), Set.of());
 
         assertThat(resultat.getContent()).containsExactly(activite);
         assertThat(activite.getNbAdhesionsCompletes()).isEqualTo(1);
@@ -321,7 +319,7 @@ class ActiviteServicesTest {
         when(activiteRepository.findAll(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(activity)));
 
-        var result = activiteServices.getPage("", null, null, null, null, "", PageRequest.of(0, 20))
+        var result = activiteServices.getPage("", null, null, null, null, "", PageRequest.of(0, 20), Set.of())
                 .getContent().getFirst().getEvenementsSemaineProchaine();
 
         assertThat(result).extracting(event -> event.id()).containsExactly(2L, 3L);
@@ -337,7 +335,7 @@ class ActiviteServicesTest {
         when(activiteRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(Page.empty(pageable));
 
-        activiteServices.getPage("Danse", 200, true, false, 16, "Féminine", pageable);
+        activiteServices.getPage("Danse", 200, true, false, 16, "Féminine", pageable, Set.of());
 
         verify(activiteRepository)
                 .findAll(any(Specification.class), eq(PageRequest.of(0, 20,

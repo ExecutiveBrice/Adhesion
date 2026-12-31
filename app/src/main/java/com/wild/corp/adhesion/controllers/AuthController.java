@@ -140,7 +140,7 @@ public class AuthController {
 	}
 
 	@PostMapping("/signupAnonymous")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'ADMIN')")
+	@PreAuthorize("hasAnyRole('ADMIN')")
 	public ResponseEntity<?> signupAnonymous(@PathParam("email") String email) {
 		if (userServices.existsByEmail(email.toLowerCase())) {
 			return ResponseEntity

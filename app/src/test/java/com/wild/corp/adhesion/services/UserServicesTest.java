@@ -62,7 +62,7 @@ class UserServicesTest {
     }
 
     @Test
-    void returnsEverySessionForTheDaySelectedByTheSecretary() {
+    void returnsEverySessionForTheDaySelectedByAnAdministrator() {
         SeanceRepository seanceRepository = mock(SeanceRepository.class);
         UserServices userServices = new UserServices();
         userServices.seanceRepository = seanceRepository;
@@ -78,7 +78,7 @@ class UserServicesTest {
                 selectedDay.atStartOfDay(), selectedDay.plusDays(1).atStartOfDay()))
                 .thenReturn(java.util.List.of(morning));
 
-        var sessions = userServices.getSeancesDuJourForSecretary(selectedDay);
+        var sessions = userServices.getSeancesDuJourForSections(selectedDay, "admin@example.org", true);
 
         assertThat(sessions).singleElement().satisfies(session -> {
             assertThat(session.activite()).isEqualTo("Yoga");

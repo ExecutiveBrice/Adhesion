@@ -61,7 +61,7 @@ describe('Mailing newsletter Brevo', () => {
     expect(mail.sendTemplate).not.toHaveBeenCalled();
   });
 
-  it('separates individual mail and campaigns while preserving the current mail draft', () => {
+  it('separates individual mail and campaigns while preserving the current mail draft', async () => {
     component.subject = 'Mon objet';
     component.content = '<p>Mon contenu conservé</p>';
     component.role_bouton = true;
@@ -80,6 +80,7 @@ describe('Mailing newsletter Brevo', () => {
     expect(fixture.nativeElement.querySelector('iframe')).toBeNull();
     expect(mail.getNewsletterDrafts).toHaveBeenCalled();
     tabs[0].click(); refresh();
+    await fixture.whenStable();
     expect(component.subject).toBe('Mon objet');
     expect(component.content).toContain('Mon contenu conservé');
     expect(role.at(0).get('checked').value).toBeTrue();
@@ -164,12 +165,14 @@ describe('Mailing newsletter Brevo', () => {
     });
   });
 
-  it('keeps the convocation route available among individual mails', () => {
-    mail.sendTemplate.and.returnValue(of(Object.assign(new Historique(), { id: 3, subject: 'Convocation' })));
-    component.template = 6; refresh();
-    expect(fixture.nativeElement.querySelector('angular-editor')).toBeNull();
+  it('envoie un e-mail individuel depuis l’éditeur', () => {
+    mail.sendMail.and.returnValue(of(Object.assign(new Historique(), { id: 3, subject: 'Information' })));
+    component.subject = 'Information';
+    component.content = 'Un nouveau message pour les adhérents.';
+    refresh();
+    expect(fixture.nativeElement.querySelector('angular-editor')).not.toBeNull();
     fixture.nativeElement.querySelector('.send-message').click(); refresh();
-    expect(mail.sendTemplate).toHaveBeenCalledWith(jasmine.any(Array), 6);
+    expect(mail.sendMail).toHaveBeenCalledWith(jasmine.objectContaining({ subject: 'Information' }));
     expect(mail.sendNewsletterCampaign).not.toHaveBeenCalled();
   });
 

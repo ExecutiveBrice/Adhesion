@@ -6,9 +6,11 @@ import com.wild.corp.adhesion.models.Activite;
 import com.wild.corp.adhesion.models.Equipe;
 import org.springframework.data.jpa.domain.Specification;
 
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
 import java.util.Set;
 
-/** Restricts read-only lists to the sections assigned to the requesting account. */
+/** Filters activities, memberships and members by their relation to sections. */
 public final class SectionListingSpecifications {
     private SectionListingSpecifications() { }
 
@@ -33,15 +35,21 @@ public final class SectionListingSpecifications {
         };
     }
 
-    public static Specification<Adherent> membresDesTribus(Set<Long> sectionIds) {
+    public static Specification<Adherent> adherents(Set<Long> sectionIds, String activitySearchPattern) {
         return (root, query, builder) -> {
             var membership = query.subquery(Long.class);
             var adhesion = membership.from(Adhesion.class);
+            var activite = adhesion.join("activite");
+            var predicates = new ArrayList<Predicate>();
+            predicates.add(builder.equal(adhesion.get("adherent"), root));
+            if (!sectionIds.isEmpty()) {
+                predicates.add(activite.get("section").get("id").in(sectionIds));
+            }
+            if (activitySearchPattern != null) {
+                predicates.add(builder.like(builder.lower(activite.get("nom")), activitySearchPattern));
+            }
             membership.select(adhesion.get("id"));
-            membership.where(
-                    builder.equal(adhesion.get("adherent").get("tribu"), root.get("tribu")),
-                    builder.isNotNull(root.get("tribu")),
-                    adhesion.get("activite").get("section").get("id").in(sectionIds));
+            membership.where(predicates.toArray(Predicate[]::new));
             return builder.exists(membership);
         };
     }

@@ -2,6 +2,7 @@ package com.wild.corp.adhesion.controllers;
 
 import com.wild.corp.adhesion.services.MaterielServices;
 import com.wild.corp.adhesion.models.resources.*;
+import com.wild.corp.adhesion.repository.SectionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -28,9 +29,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MaterielControllerTest {
     @Autowired private MockMvc mvc;
     @MockitoBean(name = "materielServices") private MaterielServices service;
+    @MockitoBean(name = "sectionRepository") private SectionRepository sections;
 
     @Test
     void reservationActionsUseTheAuthenticatedMemberAndTheSelectedReservation() throws Exception {
+        when(sections.existsByReferents_Username("admin")).thenReturn(true);
         mvc.perform(delete("/materiel/2/reservations/4").with(user("ca").roles("MEMBRECA")))
                 .andExpect(status().isOk());
         mvc.perform(post("/materiel/2/reservations/4/emprunt").with(user("admin").roles("ADMIN")))
@@ -44,11 +47,12 @@ class MaterielControllerTest {
 
     @Test
     void calendarUsesIsoDatesAndTheSameReadPermissionsAsMaterial() throws Exception {
-        for (String role : new String[] {"ADMIN", "MEMBRECA", "LOGISTIQUE"}) {
-            mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31")
-                    .with(user("connected").roles(role))).andExpect(status().isOk());
-        }
-        verify(service, times(3)).getCalendrier(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2027, 1, 31));
+        when(sections.existsByReferents_Username("gestionnaire")).thenReturn(true);
+        mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31")
+                .with(user("gestionnaire").roles("USER"))).andExpect(status().isOk());
+        mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31")
+                .with(user("ca").roles("MEMBRECA"))).andExpect(status().isOk());
+        verify(service, times(2)).getCalendrier(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2027, 1, 31));
         mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31")
                 .with(user("ordinary").roles("USER"))).andExpect(status().isForbidden());
         mvc.perform(get("/materiel/calendrier").param("debut", "2026-12-01").param("fin", "2027-01-31"))
@@ -58,27 +62,44 @@ class MaterielControllerTest {
     }
 
     @Test
-    void anonymousAndOrdinaryMembersCannotAccessMaterialOrZones() throws Exception {
+    void deniesMaterialWithoutBoardMembershipOrASectionAssignment() throws Exception {
         mvc.perform(get("/materiel")).andExpect(status().isUnauthorized());
-        for (String role : new String[] {"USER", "BUREAU", "ENCADRANT", "COMPTABLE"}) {
+        when(service.estOrganisateurAutorise("member")).thenReturn(true);
+        for (String role : new String[] {"USER", "BUREAU", "ENCADRANT", "COMPTABLE", "ADMIN", "LOGISTIQUE", "REFERENT"}) {
             mvc.perform(get("/materiel").with(user("member").roles(role))).andExpect(status().isForbidden());
             mvc.perform(get("/materiel/zonages").with(user("member").roles(role))).andExpect(status().isForbidden());
+            mvc.perform(get("/materiel/2/historique").with(user("member").roles(role))).andExpect(status().isForbidden());
             mvc.perform(get("/materiel/evenements/organisateurs").with(user("member").roles(role)))
                     .andExpect(status().isForbidden());
             mvc.perform(post("/materiel/evenements").contentType(MediaType.APPLICATION_JSON)
                     .content("{}").with(user("member").roles(role))).andExpect(status().isForbidden());
+            mvc.perform(post("/materiel").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"nom\":\"Objet\",\"zonageId\":1}").with(user("member").roles(role)))
+                    .andExpect(status().isForbidden());
             mvc.perform(post("/materiel/2/retour").with(user("member").roles(role))).andExpect(status().isForbidden());
         }
-        verify(service, never()).getAll();
-        verify(service, never()).getZonages();
-        verify(service, never()).getOrganisateursEvenement();
-        verify(service, never()).creerEvenement(any(), any());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void sectionManagersCanReadMaterialAndZonesWhileWritesStillRequireTheirOwnPermissions() throws Exception {
+        var manager = user("gestionnaire").roles("USER");
+        when(sections.existsByReferents_Username("gestionnaire")).thenReturn(true);
+        mvc.perform(get("/materiel").with(manager)).andExpect(status().isOk());
+        mvc.perform(get("/materiel/zonages").with(manager)).andExpect(status().isOk());
+        mvc.perform(post("/materiel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nom\":\"Objet\",\"zonageId\":1}").with(manager)).andExpect(status().isForbidden());
+        mvc.perform(post("/materiel/evenements").contentType(MediaType.APPLICATION_JSON)
+                .content("{}").with(manager)).andExpect(status().isForbidden());
+        when(sections.existsByReferents_Username("gestionnaire")).thenReturn(false);
+        mvc.perform(get("/materiel").with(manager)).andExpect(status().isForbidden());
     }
 
     @Test
     void eventCreationUsesTheAuthenticatedActorAndLocalTimes() throws Exception {
+        when(sections.existsByReferents_Username("connected")).thenReturn(true);
         when(service.estOrganisateurAutorise("connected")).thenReturn(true);
-        for (String role : new String[] {"MEMBRECA", "ADMIN", "SECRETAIRE", "LOGISTIQUE", "REFERENT"}) {
+        for (String role : new String[] {"MEMBRECA", "ADMIN", "LOGISTIQUE", "REFERENT"}) {
             mvc.perform(get("/materiel").with(user("connected").roles(role))).andExpect(status().isOk());
             mvc.perform(get("/materiel/zonages").with(user("connected").roles(role))).andExpect(status().isOk());
             mvc.perform(get("/materiel/calendrier").param("debut", "2026-03-29").param("fin", "2026-03-29")
@@ -94,7 +115,7 @@ class MaterielControllerTest {
                             """)
                     .with(user("connected").roles(role))).andExpect(status().isCreated());
         }
-        verify(service, times(5)).creerEvenement(new EvenementMaterielRequest("Projection", null, 7L,
+        verify(service, times(4)).creerEvenement(new EvenementMaterielRequest("Projection", null, 7L,
                 java.time.LocalDateTime.parse("2026-03-29T11:30"), java.time.LocalDateTime.parse("2026-03-29T12:00"),
                 java.util.List.of(new EvenementMaterielRequest.Reservation(2L, 3)), 5L), "connected");
         mvc.perform(post("/materiel/2/emprunt").with(user("connected").roles("MEMBRECA")))
@@ -119,6 +140,7 @@ class MaterielControllerTest {
 
     @Test
     void adminCanCreateAndConfigure() throws Exception {
+        when(sections.existsByReferents_Username("admin")).thenReturn(true);
         mvc.perform(post("/materiel").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"nom\":\"Objet\",\"zonageId\":1}").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isCreated());
@@ -138,6 +160,7 @@ class MaterielControllerTest {
 
     @Test
     void returnsUseAuthenticatedIdentityAndServerGrantedAdminRole() throws Exception {
+        when(sections.existsByReferents_Username("admin")).thenReturn(true);
         mvc.perform(post("/materiel/2/retour").with(user("ca").roles("MEMBRECA"))).andExpect(status().isOk());
         mvc.perform(post("/materiel/2/retour").with(user("admin").roles("ADMIN"))).andExpect(status().isOk());
         mvc.perform(post("/materiel/2/retour").with(user("secretaire").roles("SECRETAIRE"))).andExpect(status().isForbidden());
@@ -158,6 +181,7 @@ class MaterielControllerTest {
 
     @Test
     void onlyAdminsCanChooseACaMemberOrChangeHsAndCaCanReadHistory() throws Exception {
+        when(sections.existsByReferents_Username("admin")).thenReturn(true);
         mvc.perform(get("/materiel/membres-ca").with(user("ca").roles("MEMBRECA")))
                 .andExpect(status().isForbidden());
         mvc.perform(patch("/materiel/2/hors-service").contentType(MediaType.APPLICATION_JSON)
@@ -187,6 +211,7 @@ class MaterielControllerTest {
 
     @Test
     void logisticsCanManageMaterialAndZonesButCannotManageLoans() throws Exception {
+        when(sections.existsByReferents_Username("logistique")).thenReturn(true);
         mvc.perform(get("/materiel").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isOk());
         mvc.perform(get("/materiel/zonages").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isOk());
         mvc.perform(get("/materiel/2/historique").with(user("logistique").roles("LOGISTIQUE"))).andExpect(status().isOk());
@@ -218,6 +243,7 @@ class MaterielControllerTest {
 
     @Test
     void logisticsCannotDeleteAZoneContainingMaterial() throws Exception {
+        when(sections.existsByReferents_Username("logistique")).thenReturn(true);
         doThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ce zonage contient du matériel et ne peut pas être supprimé"))
                 .when(service).deleteZonage(1L);
         mvc.perform(delete("/materiel/zonages/1").with(user("logistique").roles("LOGISTIQUE")))
@@ -227,6 +253,8 @@ class MaterielControllerTest {
 
     @Test
     void onlyAdminAndLogisticsCanEditOrDelete() throws Exception {
+        when(sections.existsByReferents_Username("member")).thenReturn(true);
+        when(sections.existsByReferents_Username("admin")).thenReturn(true);
         for (String role : new String[] {"USER", "MEMBRECA", "BUREAU", "SECRETAIRE", "ENCADRANT", "COMPTABLE"}) {
             mvc.perform(put("/materiel/2").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"nom\":\"Objet\",\"zonageId\":1}").with(user("member").roles(role)))

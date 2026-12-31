@@ -1,6 +1,7 @@
 package com.wild.corp.adhesion.services;
 
 import com.wild.corp.adhesion.models.*;
+import com.wild.corp.adhesion.models.resources.ActiviteCatalogue;
 import com.wild.corp.adhesion.models.resources.AdherentResponsabiliteResponse;
 import com.wild.corp.adhesion.models.resources.SeanceCalendrierResponse;
 import com.wild.corp.adhesion.repository.ActiviteNm1Repository;
@@ -93,6 +94,10 @@ public class ActiviteServices {
         return activites;
     }
 
+    public List<ActiviteCatalogue> getCatalogue() {
+        return activiteRepository.findAll().stream().map(ActiviteCatalogue::from).toList();
+    }
+
     public Activite getDetail(Long activiteId) {
         return completerCompteurs(activiteRepository.findById(activiteId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Activité introuvable")));
@@ -107,25 +112,27 @@ public class ActiviteServices {
     }
 
     public Page<Activite> getPage(String search, Integer tarif, Boolean complete, Boolean reinscription,
-                                  Integer age, String genre, Pageable pageable) {
-        return getPage(search, tarif, complete, reinscription, age, genre, pageable, null);
+                                  Integer age, String genre, Pageable pageable, Set<Long> selectedSectionIds) {
+        Specification<Activite> sectionFilter = selectedSectionIds.isEmpty() ? null
+                : SectionListingSpecifications.activites(selectedSectionIds);
+        return findPage(search, tarif, complete, reinscription, age, genre, pageable, sectionFilter);
     }
 
     public Page<Activite> getManagedPage(String username, String search, Integer tarif, Boolean complete,
-                                         Boolean reinscription, Integer age, String genre, Pageable pageable) {
-        Set<Long> sectionIds = sectionRepository.findManagedByUsername(username).stream()
-                .map(Section::getId).collect(Collectors.toSet());
+                                         Boolean reinscription, Integer age, String genre, Pageable pageable,
+                                         Set<Long> selectedSectionIds) {
+        Set<Long> sectionIds = managedSectionIds(username);
         boolean encadrant = userRepository.findByUsername(username)
                 .map(user -> user.getRoles().contains(ERole.ROLE_ENCADRANT)).orElse(false);
-        if (sectionIds.isEmpty() && !encadrant) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Aucune section ne vous est confiée");
-        }
         Specification<Activite> scope = SectionListingSpecifications.activites(sectionIds);
         if (encadrant) scope = scope.or(SectionListingSpecifications.activitesEncadrees(username));
-        return getPage(search, tarif, complete, reinscription, age, genre, pageable, scope);
+        if (!selectedSectionIds.isEmpty()) {
+            scope = scope.and(SectionListingSpecifications.activites(selectedSectionIds));
+        }
+        return findPage(search, tarif, complete, reinscription, age, genre, pageable, scope);
     }
 
-    private Page<Activite> getPage(String search, Integer tarif, Boolean complete, Boolean reinscription,
+    private Page<Activite> findPage(String search, Integer tarif, Boolean complete, Boolean reinscription,
                                   Integer age, String genre, Pageable pageable, Specification<Activite> scope) {
         Pageable activitePageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), ACTIVITE_SORT);
         Specification<Activite> filters = specificationFiltre(search, tarif, complete, reinscription, age, genre);

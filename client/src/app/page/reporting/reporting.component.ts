@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { ReportingService } from 'src/app/_services/reporting.service';
 import { AdherentService } from 'src/app/_services/adherent.service';
+import { SectionManagementService } from 'src/app/_services/section-management.service';
 import { ExcelService } from 'src/app/_services/excel.service';
 import { ToastService } from 'src/app/_services/toast.service';
 import { ReportingActivite, ReportingAdhesionExport } from 'src/app/models';
@@ -34,6 +35,7 @@ export class ReportingComponent implements OnInit {
   private readonly excelService = inject(ExcelService);
   private readonly adherentService = inject(AdherentService);
   private readonly reportingService = inject(ReportingService);
+  private readonly sectionManagement = inject(SectionManagementService);
 
   chart: Chart | undefined;
   dataBasket: ReportingActivite[] = [];
@@ -45,8 +47,13 @@ export class ReportingComponent implements OnInit {
   payee: number[] = [];
   validee: number[] = [];
   loader = false;
+  canExport = false;
 
   ngOnInit(): void {
+    this.sectionManagement.sections().subscribe({
+      next: sections => this.canExport = sections.length > 0,
+      error: () => this.canExport = false
+    });
     this.reportingService.getAllBasket().subscribe({
       next: data => { this.dataBasket = data; this.buildReportingGroups(); },
       error: () => undefined

@@ -16,6 +16,7 @@ export interface Page<T> {
 
 export interface AdhesionPageQuery {
   sections: string;
+  sectionIds?: number[];
   page: number;
   size: number;
   search?: string;
@@ -109,7 +110,8 @@ export class AdhesionService {
     let params = new HttpParams()
       .set('sections', query.sections)
       .set('page', query.page)
-      .set('size', query.size);
+      .set('size', query.size)
+      .appendAll({ sectionIds: query.sectionIds ?? [] });
 
     if (query.search) {
       params = params.set('search', query.search);

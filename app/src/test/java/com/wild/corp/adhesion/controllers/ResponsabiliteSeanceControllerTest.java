@@ -38,6 +38,7 @@ class ResponsabiliteSeanceControllerTest {
     @MockitoBean ActiviteServices activiteServices;
     @MockitoBean SeanceServices seanceServices;
     @MockitoBean GoogleAgendaServices googleAgendaServices;
+    @MockitoBean MaterielServices materielServices;
     @MockitoBean ResponsabiliteSeanceServices responsabiliteSeanceServices;
 
     @Test

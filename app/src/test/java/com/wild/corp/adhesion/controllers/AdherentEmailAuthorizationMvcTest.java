@@ -20,9 +20,15 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Set;
+
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -48,8 +54,29 @@ class AdherentEmailAuthorizationMvcTest {
     private AuthenticationManager authenticationManager;
 
     @Test
+    void managerCanListAllMembersAndFilterByAnySection() throws Exception {
+        var manager = user("gestionnaire@example.test").roles("USER");
+        given(sectionRepository.existsByReferents_Username("gestionnaire@example.test")).willReturn(true);
+
+        mockMvc.perform(get("/adherent/managed/page").with(manager)).andExpect(status().isOk());
+        mockMvc.perform(get("/adherent/managed/page").param("sectionIds", "3", "8").with(manager))
+                .andExpect(status().isOk());
+
+        verify(adherentServices).getPage(eq(""), eq(""), eq(""), any(), eq(Set.of()));
+        verify(adherentServices).getPage(eq(""), eq(""), eq(""), any(), eq(Set.of(3L, 8L)));
+    }
+
+    @Test
+    void anAdherentWithoutASectionAssignmentCannotListMembers() throws Exception {
+        mockMvc.perform(get("/adherent/managed/page").param("sectionIds", "3")
+                        .with(user("adherent@example.test").roles("USER")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(adherentServices);
+    }
+
+    @Test
     void returnsForbiddenRatherThanConflictWhenEmailChangeIsDenied() throws Exception {
-        given(adherentServices.update(any(AdherentLite.class)))
+        given(adherentServices.update(any(AdherentLite.class), eq(false)))
                 .willThrow(new AccessDeniedException("Modification e-mail interdite"));
 
         mockMvc.perform(post("/adherent/update").with(user("actor@example.test").roles("USER"))
@@ -59,7 +86,7 @@ class AdherentEmailAuthorizationMvcTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"USER", "SECRETAIRE", "MEMBRECA", "ADMIN"})
+    @ValueSource(strings = {"USER", "MEMBRECA", "ADMIN"})
     void allowsUpdatesForEachSupportedRoleWithoutRequiringAnAdditionalUserRole(String role) throws Exception {
         mockMvc.perform(post("/adherent/update").with(user("actor@example.test").roles(role))
                         .contentType(APPLICATION_JSON).content("{\"id\":42}"))

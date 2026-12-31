@@ -17,9 +17,14 @@ export interface ActivitePage {
   size: number;
 }
 
+export type ActiviteCatalogue = Pick<Activite, 'id' | 'nom' | 'section' | 'horaire' | 'ageMin' | 'ageMax'
+  | 'genre' | 'reinscription' | 'globaleSpecifique' | 'complete'>;
+export type ActiviteCatalogueNm1 = Pick<ActiviteNm1, 'activiteId' | 'nom' | 'horaire'>;
+
 export interface ActivitePageQuery {
   page: number;
   size: number;
+  sectionIds?: number[];
   search?: string;
   tarif?: number;
   complete?: boolean;
@@ -83,11 +88,11 @@ export class ActiviteService {
     });
   }
 
-  getAllNm1(): Observable<ActiviteNm1[]> {
-    return this.http.get<ActiviteNm1[]>(API_URL + 'allNm1', { responseType: 'json' });
+  getAllNm1(): Observable<ActiviteCatalogueNm1[]> {
+    return this.http.get<ActiviteCatalogueNm1[]>(API_URL + 'allNm1', { responseType: 'json' });
   }
-  getAll(): Observable<Activite[]> {
-    return this.http.get<Activite[]>(API_URL + 'all', { responseType: 'json' });
+  getAll(): Observable<ActiviteCatalogue[]> {
+    return this.http.get<ActiviteCatalogue[]>(API_URL + 'catalogue', { responseType: 'json' });
   }
 
   getById(id: number, managed = false): Observable<Activite> {
@@ -97,7 +102,8 @@ export class ActiviteService {
   getPage(query: ActivitePageQuery, managed = false): Observable<ActivitePage> {
     let params = new HttpParams()
       .set('page', query.page)
-      .set('size', query.size);
+      .set('size', query.size)
+      .appendAll({ sectionIds: query.sectionIds ?? [] });
     if (query.search) {
       params = params.set('search', query.search);
     }
@@ -138,7 +144,7 @@ export class ActiviteService {
     return this.http.post<Activite>(API_URL + (managed ? 'managed/save' : 'save'), activiteAEnregistrer, { responseType: 'json' });
   }
 
-  fillObjects(activites: Activite[], activitesListe: ActiviteDropDown[], adherent?: Adherent) {
+  fillObjects(activites: ActiviteCatalogue[], activitesListe: ActiviteDropDown[], adherent?: Adherent) {
     let age =0
     if (adherent != undefined){
     let anneeRef = new Date().getFullYear()

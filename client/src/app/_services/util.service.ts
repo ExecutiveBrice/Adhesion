@@ -42,7 +42,7 @@ export class UtilService {
   }
 
 
-  openModalChoixActivite(activites : ActiviteDropDown[], admin : boolean, secretaire:boolean): Promise<any> {
+  openModalChoixActivite(activites : ActiviteDropDown[], admin : boolean): Promise<any> {
     const modalRef = this.modalService.open(ModalChoixActivite, {
       animation: true,
       size: 'md',
@@ -52,7 +52,6 @@ export class UtilService {
     });
     modalRef.componentInstance.activites = activites;
     modalRef.componentInstance.admin = admin;
-    modalRef.componentInstance.secretaire = secretaire;
     return modalRef.result;
   }
 }

@@ -57,23 +57,22 @@ class AdherentNewsletterServiceTest {
     }
 
     @Test
-    void administratorsAndSecretariesCanSubscribeAndUnsubscribeFromAnotherMembersModal() {
+    void administratorsCanSubscribeAndUnsubscribeFromAnotherMembersModal() {
         User other = new User("other@example.org", "password"); other.setId(2L); other.setEmailValid(false);
         member.setUser(other);
         when(contacts.getStatus(other.getUsername())).thenReturn(NewsletterContactService.Status.SUBSCRIBED);
         when(contacts.subscribeByOwner(other.getUsername())).thenReturn(NewsletterContactService.Status.SUBSCRIBED);
         when(contacts.unsubscribeFromNewsletter(other.getUsername())).thenReturn(NewsletterContactService.Status.NOT_SUBSCRIBED);
-        for (String role : new String[]{"ROLE_ADMIN", "ROLE_SECRETAIRE"}) {
-            var subscription = service.status(7L, authentication(role));
-            assertThat(subscription.canModify()).isTrue();
-            assertThat(subscription.canSubscribe()).isTrue();
-            assertThat(service.update(7L, authentication(role), false, other.getUsername()).status())
-                    .isEqualTo(NewsletterContactService.Status.NOT_SUBSCRIBED);
-            assertThat(service.update(7L, authentication(role), true, other.getUsername()).status())
-                    .isEqualTo(NewsletterContactService.Status.SUBSCRIBED);
-        }
-        verify(contacts, times(2)).unsubscribeFromNewsletter(other.getUsername());
-        verify(contacts, times(2)).subscribeByOwner(other.getUsername());
+        var administrator = authentication("ROLE_ADMIN");
+        var subscription = service.status(7L, administrator);
+        assertThat(subscription.canModify()).isTrue();
+        assertThat(subscription.canSubscribe()).isTrue();
+        assertThat(service.update(7L, administrator, false, other.getUsername()).status())
+                .isEqualTo(NewsletterContactService.Status.NOT_SUBSCRIBED);
+        assertThat(service.update(7L, administrator, true, other.getUsername()).status())
+                .isEqualTo(NewsletterContactService.Status.SUBSCRIBED);
+        verify(contacts).unsubscribeFromNewsletter(other.getUsername());
+        verify(contacts).subscribeByOwner(other.getUsername());
     }
 
     @Test
@@ -93,7 +92,7 @@ class AdherentNewsletterServiceTest {
     void representativeEmailCannotBeManagedFromChildsModalEvenByStaff() {
         Adherent parent = new Adherent(); parent.setUser(owner);
         member.setRepresentant(parent); member.setEmailRepresentant(true);
-        for (String role : new String[]{"ROLE_USER", "ROLE_ADMIN", "ROLE_SECRETAIRE"}) {
+        for (String role : new String[]{"ROLE_USER", "ROLE_ADMIN"}) {
             for (boolean subscribed : new boolean[]{true, false}) {
                 assertThatThrownBy(() -> service.update(7L, authentication(role), subscribed, owner.getUsername()))
                         .isInstanceOf(AccessDeniedException.class).hasMessageContaining("fiche du représentant");
@@ -116,7 +115,7 @@ class AdherentNewsletterServiceTest {
         when(contacts.unsubscribeFromNewsletter(owner.getUsername())).thenReturn(NewsletterContactService.Status.NOT_SUBSCRIBED);
         for (Boolean representativeEmail : new Boolean[]{false, null}) {
             member.setEmailRepresentant(representativeEmail);
-            for (String role : new String[]{"ROLE_USER", "ROLE_ADMIN", "ROLE_SECRETAIRE"}) {
+            for (String role : new String[]{"ROLE_USER", "ROLE_ADMIN"}) {
                 var subscription = service.status(7L, authentication(role));
                 assertThat(subscription.email()).isEqualTo(owner.getUsername());
                 assertThat(subscription.canModify()).isTrue();

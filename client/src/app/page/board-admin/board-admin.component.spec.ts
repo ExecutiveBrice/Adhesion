@@ -26,7 +26,7 @@ describe('Administration', () => {
     mail = jasmine.createSpyObj('MailService', ['synchronizeNewsletterContacts', 'getNewsletterContactSyncStatus']);
     auth = jasmine.createSpyObj('AuthService', ['impersonate']);
     storage = jasmine.createSpyObj('TokenStorageService', ['saveToken', 'saveUser']);
-    params = jasmine.createSpyObj('ParamService', ['getTachesSeance', 'createTacheSeance', 'updateTacheSeance']);
+    params = jasmine.createSpyObj('ParamService', ['getTachesSeance', 'createTacheSeance', 'updateTacheSeance', 'updateSection']);
     teams = jasmine.createSpyObj('TeamService', ['resetUpcomingParticipants']);
     params.createTacheSeance.and.callFake(tache => of({ ...tache, id: 3 }));
     params.updateTacheSeance.and.callFake(tache => of(tache));
@@ -41,6 +41,24 @@ describe('Administration', () => {
     ] });
     fixture = TestBed.createComponent(BoardAdminComponent);
     component = fixture.componentInstance;
+  });
+
+  it('enregistre les gestionnaires choisis pour une section et permet de les retirer', () => {
+    const manager = { id: 4, prenom: '', nom: 'Camille' };
+    component.utilisateursSelectionnables = [manager];
+    component.sections = [{ id: 3, nom: 'Basket', type: 'COMPETITION', referentUserIds: [] }];
+    params.updateSection.and.callFake(section => of({ ...section }));
+
+    component.modifierSection(0);
+    component.modifierGestionnairesSection(component.sections[0], [manager]);
+    component.enregistrerSection(0);
+    expect(params.updateSection).toHaveBeenCalledWith(jasmine.objectContaining({ id: 3, referentUserIds: [4] }));
+    expect(component.gestionnairesSelectionnes(component.sections[0])).toEqual([manager]);
+
+    component.modifierSection(0);
+    component.modifierGestionnairesSection(component.sections[0], []);
+    component.enregistrerSection(0);
+    expect(params.updateSection).toHaveBeenCalledWith(jasmine.objectContaining({ id: 3, referentUserIds: [] }));
   });
 
   it('confirme le recalcul des participants et empêche un deuxième déclenchement pendant la requête', () => {

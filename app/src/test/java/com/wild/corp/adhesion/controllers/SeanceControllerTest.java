@@ -57,7 +57,7 @@ class SeanceControllerTest {
     private UserDetailsService userDetailsService;
 
     @Test
-    void returnsSessionObjectsForSecretary() throws Exception {
+    void returnsSessionObjectsForAdministrator() throws Exception {
         Presence presence = new Presence();
         presence.setId(22L);
         presence.setPresence(false);
@@ -72,7 +72,7 @@ class SeanceControllerTest {
                         .param("dateDebut", "2026-09-01")
                         .param("dateFin", "2026-09-30")
                         .param("adherentId", "9")
-                        .with(user("secretariat@example.org").roles("SECRETAIRE")))
+                        .with(user("admin@example.org").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(15))
                 .andExpect(jsonPath("$[0].debut").value("2026-09-08T18:00:00"))

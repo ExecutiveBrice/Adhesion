@@ -1,5 +1,6 @@
 package com.wild.corp.adhesion.controllers;
 
+import com.wild.corp.adhesion.repository.SectionRepository;
 import com.wild.corp.adhesion.services.TeamManagementService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TeamManagementControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean TeamManagementService service;
+    @MockitoBean(name = "sectionRepository") SectionRepository sections;
 
     @Test void myTeamsEndpointIsNoLongerAvailable() throws Exception {
         mvc.perform(get("/teams/mine").with(user("coach@example.org")))
@@ -43,6 +45,7 @@ class TeamManagementControllerTest {
     }
 
     @Test void acceptsRosterChangesWithoutAFutureEventsOption() throws Exception {
+        when(sections.existsByReferents_Username("manager@example.org")).thenReturn(true);
         mvc.perform(put("/teams/activities/7/equipes/10/effectif").with(user("manager@example.org"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"adhesions\":[100,101]}"))
                 .andExpect(status().isOk());
@@ -86,6 +89,7 @@ class TeamManagementControllerTest {
     }
 
     @Test void loadsMemberDetailsInTheSelectedActivityForTheAuthenticatedUser() throws Exception {
+        when(sections.existsByReferents_Username("manager@example.org")).thenReturn(true);
         var person = new TeamManagementService.Person(1L, "Alice", "Martin", 100L, "Validée", true, true, false);
         when(service.memberDetails(7L, 100L, "manager@example.org"))
                 .thenReturn(new TeamManagementService.MemberDetails(person, null, "alice@example.org", null, null, null, null, null));
@@ -94,6 +98,13 @@ class TeamManagementControllerTest {
                 .andExpect(jsonPath("$.personne.prenom").value("Alice"))
                 .andExpect(jsonPath("$.email").value("alice@example.org"));
         verify(service).memberDetails(7L, 100L, "manager@example.org");
+    }
+
+    @Test void deniesUnassignedAdministratorsActivityTeamsAndMemberDetails() throws Exception {
+        var administrator = user("admin@example.org").roles("ADMIN");
+        mvc.perform(get("/teams/activities/7").with(administrator)).andExpect(status().isForbidden());
+        mvc.perform(get("/teams/activities/7/adhesions/100").with(administrator)).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
     }
 
     @Test void acceptsResponsibilityAndTeamWithoutChoosingAnAdherent() throws Exception {

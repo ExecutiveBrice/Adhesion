@@ -1,5 +1,6 @@
 package com.wild.corp.adhesion.controllers;
 
+import com.wild.corp.adhesion.security.SectionAccess;
 import com.wild.corp.adhesion.services.TeamManagementService;
 import com.wild.corp.adhesion.services.TeamManagementService.*;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,24 +19,31 @@ public class TeamManagementController {
     public TeamManagementController(TeamManagementService service) { this.service = service; }
     public record Answer(@com.fasterxml.jackson.annotation.JsonProperty(value = "value", required = true) Boolean value) { }
     public record Reminder(String requestId) { }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @GetMapping("/activities/{id}") public State state(@PathVariable Long id, Principal p) { return service.state(id, p.getName()); }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @GetMapping("/activities/{id}/adhesions/{adhesionId}") public MemberDetails memberDetails(@PathVariable Long id, @PathVariable Long adhesionId, Principal p) {
         return service.memberDetails(id, adhesionId, p.getName());
     }
 
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @PostMapping("/activities/{id}/equipes") public TeamView create(@PathVariable Long id, @RequestBody TeamEdit body, Principal p) {
         return service.saveTeam(id, null, body, p.getName());
     }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @PutMapping("/activities/{id}/equipes/{teamId}") public TeamView update(@PathVariable Long id, @PathVariable Long teamId, @RequestBody TeamEdit body, Principal p) {
         return service.saveTeam(id, teamId, body, p.getName());
     }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @DeleteMapping("/activities/{id}/equipes/{teamId}") public void archive(@PathVariable Long id, @PathVariable Long teamId, Principal p) {
         service.archive(id, teamId, p.getName());
     }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @DeleteMapping("/activities/{id}/equipes/{teamId}/chat/{chatId}/messages")
     public TeamView resetTeamChat(@PathVariable Long id, @PathVariable Long teamId, @PathVariable Long chatId, Principal p) {
         return service.resetTeamChat(id, teamId, chatId, p.getName());
     }
+    @PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
     @PutMapping("/activities/{id}/equipes/{teamId}/effectif") public TeamView roster(@PathVariable Long id, @PathVariable Long teamId, @RequestBody RosterEdit body, Principal p) {
         return service.roster(id, teamId, body, p.getName());
     }

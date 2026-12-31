@@ -2,8 +2,8 @@ package com.wild.corp.adhesion.controllers;
 
 import com.wild.corp.adhesion.models.ActiviteNm1;
 import com.wild.corp.adhesion.models.Tribu;
-import com.wild.corp.adhesion.models.resources.CalendrierGoogleResponse;
 import com.wild.corp.adhesion.services.TribuServices;
+import com.wild.corp.adhesion.security.SectionAccess;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -34,7 +34,7 @@ public class TribuController {
     }
 
     @PostMapping("/addActivitesNm1")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @PreAuthorize("hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
     public ResponseEntity<?> addActivitesNm1(@PathParam("tribuUuid") String tribuUuid, @RequestBody List<ActiviteNm1> activitesNm1) {
         return ResponseEntity.ok(tribuServices.addActivitesNm1(UUID.fromString(tribuUuid), activitesNm1));
     }
@@ -48,11 +48,10 @@ public class TribuController {
             ),
     })
     @GetMapping("/getTribuByUuid")
-    @PreAuthorize("hasRole('SECRETAIRE') or hasRole('MEMBRECA') or hasRole('ADMIN')")
-    public ResponseEntity<Tribu> getTribuByUuid(@PathParam("tribuUuid") String tribuUuid) {
-
+    @PreAuthorize("hasAnyRole('MEMBRECA', 'ADMIN') or (" + SectionAccess.HAS_ASSIGNMENT + ")")
+    public ResponseEntity<Tribu> getTribuByUuid(@RequestParam String tribuUuid) {
         Tribu tribu = tribuServices.getTribuByUuid(UUID.fromString(tribuUuid));
-        return ResponseEntity.ok(tribu);
+        return tribu == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(tribu);
     }
 
 }

@@ -1,9 +1,14 @@
 package com.wild.corp.adhesion.controllers;
 
+import com.wild.corp.adhesion.repository.SectionRepository;
+import com.wild.corp.adhesion.security.SectionAccess;
+import com.wild.corp.adhesion.services.AdherentServices;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,14 +28,23 @@ import java.util.stream.Stream;
 public class FileUploadController {
 
 
+    private final AdherentServices adherents;
+    private final SectionRepository sections;
+
+    public FileUploadController(AdherentServices adherents, SectionRepository sections) {
+        this.adherents = adherents;
+        this.sections = sections;
+    }
+
     @Value("${image-storage-dir}")
     private Path imageStorageDir;
 
     @PostMapping(value = "/", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<String> uploadFile(@RequestParam("adherentId") String adherentId,
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+    public ResponseEntity<String> uploadFile(Authentication actor, @RequestParam("adherentId") String adherentId,
                                              @RequestParam("file") MultipartFile file) throws IOException {
         Path adherentDirectory = resolveAdherentDirectory(adherentId);
+        requireFileAccess(actor, adherentId, false);
         Files.createDirectories(adherentDirectory);
 
         String originalFilename = file.getOriginalFilename();
@@ -51,9 +65,10 @@ public class FileUploadController {
 
 
     @RequestMapping(value = "/allFilesName", method = RequestMethod.GET)
-    @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<List<String>> allFilesName(@RequestParam("adherentId") String adherentId) throws IOException {
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN') or (" + SectionAccess.HAS_ASSIGNMENT + ")")
+    public ResponseEntity<List<String>> allFilesName(Authentication actor, @RequestParam("adherentId") String adherentId) throws IOException {
         Path path = resolveAdherentDirectory(adherentId);
+        requireFileAccess(actor, adherentId, true);
         List<String> allFilesName = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(path)) {
             paths.filter(Files::isRegularFile)
@@ -69,19 +84,21 @@ public class FileUploadController {
     }
 
     @RequestMapping(value = "/", method = RequestMethod.GET)
-    @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<String> uploadFile(@RequestParam("adherentId") String adherentId,@RequestParam("fileName") String fileName) throws IOException {
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN') or (" + SectionAccess.HAS_ASSIGNMENT + ")")
+    public ResponseEntity<String> downloadFile(Authentication actor, @RequestParam("adherentId") String adherentId,@RequestParam("fileName") String fileName) throws IOException {
         Path path = resolveFile(adherentId, fileName);
+        requireFileAccess(actor, adherentId, true);
         String imageEncoded = Base64.getEncoder().encodeToString(Files.newInputStream(path).readAllBytes());
 
         return new ResponseEntity<>(imageEncoded, HttpStatus.OK);
     }
 
     @RequestMapping(value = "/", method = RequestMethod.DELETE)
-    @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<String> deleteFile(@RequestParam("adherentId") String adherentId,@RequestParam("fileName") String fileName) throws IOException {
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
+    public ResponseEntity<String> deleteFile(Authentication actor, @RequestParam("adherentId") String adherentId,@RequestParam("fileName") String fileName) throws IOException {
         Path path = resolveFile(adherentId, fileName);
 
+        requireFileAccess(actor, adherentId, false);
         try {
             Files.deleteIfExists(path);
         }
@@ -90,6 +107,16 @@ public class FileUploadController {
 
         }
         return new ResponseEntity<>(fileName, HttpStatus.OK);
+    }
+
+    private void requireFileAccess(Authentication actor, String adherentId, boolean readOnly) {
+        boolean admin = actor.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (admin || (readOnly && sections.existsByReferents_Username(actor.getName()))
+                || adherents.belongsToHousehold(Long.valueOf(adherentId), actor.getName())) {
+            return;
+        }
+        throw new AccessDeniedException("Accès aux documents de cet adhérent refusé");
     }
 
     private Path resolveAdherentDirectory(String adherentId) {

@@ -23,13 +23,13 @@ import java.time.LocalDate;
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
 @RequestMapping("/compta")
+@PreAuthorize("hasRole('COMPTABLE')")
 public class ComptaController {
 
 	@Autowired
 	ComptaService comptaService;
 
 	@GetMapping("/getAll")
-	@PreAuthorize("hasAnyRole('COMPTABLE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
 	public ResponseEntity<?> getAll(@RequestParam("dateDebutPeriode") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebutPeriode, @RequestParam("dateFinPeriode") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFinPeriode) {
 		if (dateDebutPeriode.isAfter(dateFinPeriode)) {
 			return ResponseEntity.badRequest().body("La date de début doit être antérieure ou égale à la date de fin.");
@@ -38,7 +38,6 @@ public class ComptaController {
 	}
 
 	@GetMapping("/periode")
-	@PreAuthorize("hasAnyRole('COMPTABLE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
 	public ResponseEntity<?> getPeriode(@RequestParam("dateDebutPeriode") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebutPeriode,
 			@RequestParam("dateFinPeriode") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFinPeriode) {
 		if (dateDebutPeriode.isAfter(dateFinPeriode)) {
@@ -48,7 +47,6 @@ public class ComptaController {
 	}
 
 	@PutMapping("/adhesions/{adhesionId}/rapprochement")
-	@PreAuthorize("hasAnyRole('COMPTABLE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
 	public ResponseEntity<Void> updateRapprochement(@PathVariable Long adhesionId,
 			@RequestParam("rapprochement") boolean rapprochement, Authentication utilisateur) {
 		comptaService.updateRapprochement(adhesionId, rapprochement, utilisateur.getName());
@@ -56,7 +54,6 @@ public class ComptaController {
 	}
 
 	@PostMapping("/adhesions/{adhesionId}/paiements")
-	@PreAuthorize("hasAnyRole('COMPTABLE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
 	public ResponseEntity<Void> savePaiement(@PathVariable Long adhesionId, @RequestBody PaiementCompta paiement,
 			Authentication utilisateur) {
 		comptaService.savePaiement(adhesionId, paiement, utilisateur.getName());
@@ -64,7 +61,6 @@ public class ComptaController {
 	}
 
 	@DeleteMapping("/adhesions/{adhesionId}/paiements/{paiementId}")
-	@PreAuthorize("hasAnyRole('COMPTABLE', 'BUREAU', 'MEMBRECA', 'ADMIN')")
 	public ResponseEntity<Void> deletePaiement(@PathVariable Long adhesionId, @PathVariable Long paiementId,
 			Authentication utilisateur) {
 		comptaService.deletePaiement(adhesionId, paiementId, utilisateur.getName());

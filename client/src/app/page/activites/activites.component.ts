@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, forkJoin, of } from 'rxjs';
 import { ActivitePageQuery, ActiviteService } from 'src/app/_services/activite.service';
 import { ParamService } from 'src/app/_services/param.service';
 import { TokenStorageService } from 'src/app/_services/token-storage.service';
@@ -60,20 +60,22 @@ export class ActivitesComponent implements OnInit {
   errorMessage = '';
 
   showAdmin = false;
-  showSecretaire = false;
   showEncadrant = false;
   scopedToManagedSections = false;
   managedSections: ManagedSection[] = [];
+  sections: Pick<ManagedSection, 'id' | 'nom'>[] = [];
+  sectionFilter: number | 'managed' | null = null;
+  sectionFiltersLoading = true;
 
-  private readonly searchChanges = new Subject<string>();
+  private readonly searchChanges = new Subject<void>();
   private readonly destroyRef = inject(DestroyRef);
+  private pageRequest?: Subscription;
 
   ngOnInit(): void {
     if (this.tokenStorageService.getUser().roles) {
       this.showAdmin = this.tokenStorageService.getUser().roles.includes('ROLE_ADMIN');
-      this.showSecretaire = this.tokenStorageService.getUser().roles.includes('ROLE_SECRETAIRE');
       this.showEncadrant = this.tokenStorageService.getUser().roles.includes('ROLE_ENCADRANT');
-      this.scopedToManagedSections = !this.showAdmin && !this.showSecretaire;
+      this.scopedToManagedSections = !this.showAdmin;
     } else {
       this.router.navigate(['login']);
       return;
@@ -81,29 +83,47 @@ export class ActivitesComponent implements OnInit {
 
     this.searchChanges.pipe(
       debounceTime(350),
-      distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => this.getActivites(true));
 
-    this.getActivites();
-    if (this.scopedToManagedSections) {
-      this.sectionManagement.sections().subscribe({
-        next: sections => this.managedSections = sections,
-        error: () => this.errorMessage = 'Les sections confiées n’ont pas pu être chargées.'
-      });
-    }
+    forkJoin({
+      managed: this.sectionManagement.sections(),
+      all: this.showAdmin ? this.paramService.getSections().pipe(catchError(() => of([]))) : of([])
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ managed, all }) => {
+        this.managedSections = managed;
+        const sections = new Map<number, Pick<ManagedSection, 'id' | 'nom'>>();
+        for (const section of [...all, ...managed]) {
+          if (section.id != null) sections.set(section.id, { id: section.id, nom: section.nom });
+        }
+        this.sections = [...sections.values()];
+        this.sectionFilter = managed.length > 1 ? 'managed' : (managed[0]?.id ?? null);
+        this.sectionFiltersLoading = false;
+        this.getActivites();
+      },
+      error: () => {
+        this.loading = false;
+        this.isFailed = true;
+        this.errorMessage = 'Les sections confiées n’ont pas pu être chargées.';
+      }
+    });
   }
 
   getActivites(resetPage = false): void {
+    if (this.sectionFiltersLoading) return;
     if (resetPage) {
       this.page = 1;
     }
     this.loading = true;
     this.isFailed = false;
+    const sectionIds = this.sectionFilter === 'managed'
+      ? this.managedSections.map(section => section.id)
+      : this.sectionFilter === null ? [] : [this.sectionFilter];
     const query: ActivitePageQuery = {
       page: this.page - 1,
       size: this.pageSize,
-      search: this.searchTerm.trim()
+      search: this.searchTerm.trim(),
+      sectionIds
     };
     if (this.tarif !== null) query.tarif = this.tarif;
     if (this.complete !== null) query.complete = this.complete;
@@ -111,28 +131,37 @@ export class ActivitesComponent implements OnInit {
     if (this.age !== null) query.age = this.age;
     if (this.genre) query.genre = this.genre;
 
-    this.activiteService.getPage(query, this.scopedToManagedSections).subscribe({
-      next: data => {
-        this.activites = data.content;
-        this.totalElements = data.totalElements;
-        this.totalPages = data.totalPages;
-        this.page = data.number + 1;
-        this.loading = false;
-      },
-      error: err => {
-        this.loading = false;
-        this.isFailed = true;
-        this.errorMessage = err.error?.message || err.message;
-      }
-    });
+    this.pageRequest?.unsubscribe();
+    this.pageRequest = this.activiteService.getPage(query, this.scopedToManagedSections)
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: data => {
+          this.activites = data.content;
+          this.totalElements = data.totalElements;
+          this.totalPages = data.totalPages;
+          this.page = data.number + 1;
+          this.loading = false;
+        },
+        error: err => {
+          this.loading = false;
+          if (err.status === 403) {
+            this.activites = [];
+            this.totalElements = this.totalPages = 0;
+            void this.router.navigate(['/profil']);
+            return;
+          }
+          this.isFailed = true;
+          this.errorMessage = err.error?.message || err.message;
+        }
+      });
   }
 
-  onSearchChange(value: string): void {
-    this.searchChanges.next(value.trim());
+  onSearchChange(): void {
+    this.searchChanges.next();
   }
 
   resetSearch(): void {
     this.searchTerm = '';
+    this.sectionFilter = null;
     this.tarif = null;
     this.complete = null;
     this.reinscription = null;
@@ -146,7 +175,7 @@ export class ActivitesComponent implements OnInit {
   }
 
   get hasActiveFilters(): boolean {
-    return !!this.searchTerm.trim() || this.tarif !== null || this.complete !== null
+    return this.sectionFilter !== null || !!this.searchTerm.trim() || this.tarif !== null || this.complete !== null
       || this.reinscription !== null || this.age !== null || !!this.genre;
   }
 
@@ -189,11 +218,11 @@ export class ActivitesComponent implements OnInit {
   }
 
   get canCreateActivity(): boolean {
-    return this.showAdmin || this.showSecretaire || this.managedSections.length > 0;
+    return this.showAdmin || this.managedSections.length > 0;
   }
 
   canEditActivity(activite: Activite): boolean {
-    return this.showAdmin || this.showSecretaire
+    return this.showAdmin
       || this.managedSections.some(section => section.id === activite.section?.id);
   }
 

@@ -8,6 +8,7 @@ import com.wild.corp.adhesion.models.Seance;
 import com.wild.corp.adhesion.models.User;
 import com.wild.corp.adhesion.repository.AdherentRepository;
 import com.wild.corp.adhesion.repository.SeanceRepository;
+import com.wild.corp.adhesion.security.SectionAccess;
 import com.wild.corp.adhesion.services.AdhesionServices;
 import com.wild.corp.adhesion.services.UserServices;
 import com.wild.corp.adhesion.services.PresenceServices;
@@ -73,32 +74,48 @@ SeanceRepository seanceRepository;
 		return ResponseEntity.ok(userServices.isReferentActivite(principal.getName()));
 	}
 
-	@GetMapping("/secretariat/evenements")
-	@PreAuthorize("hasRole('SECRETAIRE')")
-	public ResponseEntity<?> getSeancesDuJourPourLeSecretariat(
-			@RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-		return ResponseEntity.ok(userServices.getSeancesDuJourForSecretary(date));
+	@GetMapping("/sections/evenements")
+	@PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
+	public ResponseEntity<?> getSeancesDuJourPourLesSections(
+			@RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date,
+			Authentication principal) {
+		return ResponseEntity.ok(userServices.getSeancesDuJourForSections(date, principal.getName(), isAdmin(principal)));
 	}
 
-	@GetMapping("/secretariat/evenements/{seanceId}/presences")
-	@PreAuthorize("hasRole('SECRETAIRE')")
-	public ResponseEntity<?> getPresencesPourLeSecretariat(@PathVariable Long seanceId) {
-		return ResponseEntity.ok(presenceServices.getPresencesForSecretary(seanceId));
+	@GetMapping("/sections/evenements/{seanceId}/presences")
+	@PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
+	@Transactional
+	public ResponseEntity<?> getPresencesPourLesSections(@PathVariable Long seanceId, Authentication principal) {
+		return ResponseEntity.ok(presenceServices.getPresencesForSession(requireSectionSession(seanceId, principal)));
 	}
 
-	@PatchMapping("/secretariat/evenements/{seanceId}/presences/{presenceId}")
-	@PreAuthorize("hasRole('SECRETAIRE')")
-	public ResponseEntity<?> updatePresencePourLeSecretariat(@PathVariable Long seanceId, @PathVariable Long presenceId,
-			@RequestBody PresenceUpdateRequest request) {
-		return ResponseEntity.ok(presenceServices.updatePresenceForSecretary(seanceId, presenceId, request.presence()));
+	@PatchMapping("/sections/evenements/{seanceId}/presences/{presenceId}")
+	@PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
+	@Transactional
+	public ResponseEntity<?> updatePresencePourLesSections(@PathVariable Long seanceId, @PathVariable Long presenceId,
+			@RequestBody PresenceUpdateRequest request, Authentication principal) {
+		return ResponseEntity.ok(presenceServices.updatePresenceForSession(
+				requireSectionSession(seanceId, principal), presenceId, request.presence()));
 	}
 
-	@PatchMapping("/secretariat/evenements/{seanceId}/commentaire")
-	@PreAuthorize("hasRole('SECRETAIRE')")
-	public ResponseEntity<?> updateCommentairePourLeSecretariat(@PathVariable Long seanceId,
-			@RequestBody CommentaireSeanceRequest request) {
+	@PatchMapping("/sections/evenements/{seanceId}/commentaire")
+	@PreAuthorize(SectionAccess.HAS_ASSIGNMENT)
+	@Transactional
+	public ResponseEntity<?> updateCommentairePourLesSections(@PathVariable Long seanceId,
+			@RequestBody CommentaireSeanceRequest request, Authentication principal) {
 		return ResponseEntity.ok(SeanceDuJourResponse.from(
-				seanceServices.updateCommentaireForSecretary(seanceId, request.commentaire())));
+				seanceServices.updateCommentaire(requireSectionSession(seanceId, principal), request.commentaire())));
+	}
+
+	private Seance requireSectionSession(Long seanceId, Authentication principal) {
+		var seance = isAdmin(principal) ? seanceRepository.findById(seanceId)
+				: seanceRepository.findByIdAndManagedSection(seanceId, principal.getName());
+		return seance.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Événement introuvable"));
+	}
+
+	private boolean isAdmin(Authentication principal) {
+		return principal.getAuthorities().stream()
+				.anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
 	}
 
 	@GetMapping("/evenements/{seanceId}/presences")
@@ -162,40 +179,41 @@ SeanceRepository seanceRepository;
 			),
 	})
 	@GetMapping("/getUserByMail")
-	@PreAuthorize("hasRole('SECRETAIRE')")
+	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<User> getUserByMail(@PathParam("userId") String userEmail) {
 		User user = userServices.findByEmail(userEmail);
 		return ResponseEntity.ok(user);
 	}
 
 	@PostMapping("/grantUser")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'ADMIN')")
-	public ResponseEntity<?> grantUser(@RequestBody String role, @RequestParam("userEmail") String userEmail,
-			Authentication principal) {
-		ERole requestedRole = ERole.valueOf(role);
-		checkRoleAssignment(requestedRole, principal);
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<?> grantUser(@RequestBody String role, @RequestParam("userEmail") String userEmail) {
+		ERole requestedRole = assignableRole(role);
 		return ResponseEntity.ok(userServices.grantUser(requestedRole, userServices.findByEmail(userEmail)));
 	}
 
 	@PostMapping("/unGrantUser")
-	@PreAuthorize("hasAnyRole('SECRETAIRE', 'ADMIN')")
-	public ResponseEntity<?> unGrantUser(@RequestBody String role, @RequestParam("userEmail") String userEmail,
-			Authentication principal) {
-		ERole requestedRole = ERole.valueOf(role);
-		checkRoleAssignment(requestedRole, principal);
+	@PreAuthorize("hasRole('ADMIN')")
+	public ResponseEntity<?> unGrantUser(@RequestBody String role, @RequestParam("userEmail") String userEmail) {
+		ERole requestedRole = assignableRole(role);
 		return ResponseEntity.ok(userServices.unGrantUser(requestedRole, userServices.findByEmail(userEmail)));
 	}
 
-	private void checkRoleAssignment(ERole role, Authentication principal) {
-		boolean siteAdmin = principal.getAuthorities().stream()
-				.anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
-		if (role == ERole.ROLE_USER || (role == ERole.ROLE_ADMIN && !siteAdmin)) {
+	private ERole assignableRole(String role) {
+		ERole requestedRole;
+		try {
+			requestedRole = ERole.valueOf(role);
+		} catch (IllegalArgumentException exception) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rôle inconnu");
+		}
+		if (requestedRole == ERole.ROLE_USER) {
 			throw new AccessDeniedException("Attribution de ce rôle interdite");
 		}
+		return requestedRole;
 	}
 
 	@GetMapping("/allLite")
-	@PreAuthorize("hasRole('SECRETAIRE') or hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+	@PreAuthorize("hasRole('MODERATOR') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
 	public ResponseEntity<?> getAllLite() {
 		return ResponseEntity.ok(userServices.getAllLite());
 	}

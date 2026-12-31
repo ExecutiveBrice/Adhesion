@@ -139,13 +139,10 @@ public class SeanceServices {
     public Seance updateCommentaireForManager(Long seanceId, String commentaire, String username) {
         Seance seance = seanceRepository.findByIdAndManagerUsername(seanceId, username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Événement introuvable"));
-        seance.setCommentaire(commentaire == null || commentaire.isBlank() ? null : commentaire.trim());
-        return seance;
+        return updateCommentaire(seance, commentaire);
     }
 
-    public Seance updateCommentaireForSecretary(Long seanceId, String commentaire) {
-        Seance seance = seanceRepository.findById(seanceId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Événement introuvable"));
+    public Seance updateCommentaire(Seance seance, String commentaire) {
         seance.setCommentaire(commentaire == null || commentaire.isBlank() ? null : commentaire.trim());
         return seance;
     }

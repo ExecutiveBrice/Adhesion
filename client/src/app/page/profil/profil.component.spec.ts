@@ -4,6 +4,8 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { routes } from '../../app.routes';
+import { AdherentService } from '../../_services/adherent.service';
+import { SectionManagementService } from '../../_services/section-management.service';
 import { AuthService } from '../../_services/auth.service';
 import { ParamService } from '../../_services/param.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
@@ -41,6 +43,8 @@ describe('Navigation vers le profil adhérent', () => {
     };
     TestBed.configureTestingModule({ providers: [
       provideRouter(routes.filter(route => ['profil', 'profil/nouveau', 'profil/:tribuUuid', 'inscription', 'inscription/:tribuUuid'].includes(route.path ?? '')).concat({ path: 'login', component: EmptyPage })),
+      { provide: AdherentService, useValue: {} },
+      { provide: SectionManagementService, useValue: { sections: () => of([]) } },
       { provide: TokenStorageService, useValue: storage },
       { provide: AuthService, useValue: auth },
       { provide: TribuService, useValue: tribuService },
@@ -66,14 +70,14 @@ describe('Navigation vers le profil adhérent', () => {
   });
 
   it('conserve la tribu et l’adhérent des anciennes URL', async () => {
-    user.roles = ['ROLE_SECRETAIRE'];
+    user.roles = ['ROLE_ADMIN'];
     const harness = await RouterTestingHarness.create();
     const profile = await harness.navigateByUrl('/inscription/autre-tribu?adherentId=22', ProfilComponent);
     expect(TestBed.inject(Router).url).toBe('/profil/autre-tribu?adherentId=22');
     expect(profile.adherent?.id).toBe(22);
   });
 
-  for (const role of ['ROLE_ADMIN', 'ROLE_SECRETAIRE']) {
+  for (const role of ['ROLE_ADMIN', 'ROLE_MEMBRECA']) {
     it('conserve la session et les droits ' + role + ' lors de la redirection vers un autre adhérent', async () => {
       user.roles = ['ROLE_USER', role];
       const originalUser = { ...user, roles: [...user.roles] };
@@ -109,7 +113,7 @@ describe('Navigation vers le profil adhérent', () => {
     expect(profile.erreur).toBeTruthy();
   });
 
-  it('refuse une autre tribu pour un membre sans droits de secrétariat', async () => {
+  it('refuse une autre tribu pour un membre sans droits de consultation globale', async () => {
     const harness = await RouterTestingHarness.create();
     const profile = await harness.navigateByUrl('/profil/autre-tribu?adherentId=22', ProfilComponent);
     expect(profile.adherent).toBeUndefined();

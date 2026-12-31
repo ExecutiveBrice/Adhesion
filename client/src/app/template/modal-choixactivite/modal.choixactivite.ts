@@ -21,7 +21,6 @@ export class ModalChoixActivite {
   @Input()
   activites!: ActiviteDropDown[];
   @Input()
-  secretaire!: boolean;
   @Input()
   admin!: boolean;
 

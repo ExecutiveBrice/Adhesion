@@ -18,6 +18,10 @@ public interface SectionRepository extends JpaRepository<Section, Long> {
 
     boolean existsByReferents_Id(Long userId);
 
+    boolean existsByReferents_Username(String username);
+
+    boolean existsByIdAndReferents_Username(Long id, String username);
+
     boolean existsByNomIgnoreCase(String nom);
 
     boolean existsByNomIgnoreCaseAndIdNot(String nom, Long id);

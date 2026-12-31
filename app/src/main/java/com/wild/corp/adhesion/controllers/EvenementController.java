@@ -10,7 +10,7 @@ import java.util.List;
 public class EvenementController {
     private final SeanceServices events;
     public EvenementController(SeanceServices events) { this.events = events; }
-    @GetMapping @PreAuthorize("hasRole('SECRETAIRE') or hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
+    @GetMapping @PreAuthorize("hasRole('BUREAU') or hasRole('MEMBRECA') or hasRole('ADMIN')")
     public List<SeanceResponse> forMember(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin, @RequestParam Long adherentId) {
         return events.getSeancesForAdherent(dateDebut, dateFin, adherentId);

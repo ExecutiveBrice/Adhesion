@@ -1,3 +1,4 @@
+import { COMPETITION_ADHESION_STATUSES, GENERAL_ADHESION_STATUSES } from '../../models/adhesion-statuses';
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { registerApiViewRefresh } from 'src/app/_services/api-render.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -26,7 +27,7 @@ import {ActiviteService} from 'src/app/_services/activite.service';
 import {AdherentService} from 'src/app/_services/adherent.service';
 import { ToastService } from '../../_services/toast.service';
 import { ManagedSection, SectionManagementService } from '../../_services/section-management.service';
-import {Subject, debounceTime, distinctUntilChanged} from 'rxjs';
+import { Subject, Subscription, debounceTime } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { NgbDropdown, NgbDropdownToggle, NgbDropdownMenu, NgbDropdownButtonItem, NgbDropdownItem } from '@ng-bootstrap/ng-bootstrap/dropdown';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -81,41 +82,26 @@ export class AdhesionsComponent implements OnInit {
   flag: boolean | null = null;
   statusOptions: string[] = [];
 
-  readonly generalStatuses = [
-    'Attente validation adhérent',
-    'Attente validation secrétariat',
-    'Attente paiement',
-    'Validée, en attente du certificat médical',
-    'Validée groupement sportif',
-    'Sur liste d\'attente',
-    'Validée',
-    'Annulée'
-  ];
+  readonly generalStatuses = GENERAL_ADHESION_STATUSES;
+  readonly basketStatuses = COMPETITION_ADHESION_STATUSES;
 
-  readonly basketStatuses = [
-    'Attente validation adhérent',
-    'Attente validation secrétariat',
-    'Attente création licence',
-    'Licence FFBB à compléter',
-    'Retour ALOD Basket',
-    'Licence générée',
-    'Retour Comité',
-    'Licence T',
-    'Sur liste d\'attente',
-    'Annulée'
-  ];
-
-  private readonly searchChanges = new Subject<string>();
+  private readonly searchChanges = new Subject<void>();
   private readonly destroyRef = inject(DestroyRef);
+  private pageRequest?: Subscription;
 
 
 
   showAdmin: boolean = false;
-  showSecretaire: boolean = false;
   scopedToManagedSections = false;
   managedSections: ManagedSection[] = [];
-  choixSection: string = ""
-  visuelselection: string = "";
+  sectionFiltersLoading = true;
+  choixSection = 'Toutes';
+  visuelselection = '';
+  private selectedSectionIds: number[] = [];
+
+  get toutesAdhesionsLabel(): string {
+    return this.scopedToManagedSections ? 'Toutes les adhésions de mes sections' : 'Toutes les adhésions';
+  }
 
   showSuccess(message: string) {
     this.toastr.info(message, 'Information');
@@ -137,18 +123,8 @@ export class AdhesionsComponent implements OnInit {
   ngOnInit(): void {
     if (this.tokenStorageService.getUser().roles) {
       this.showAdmin = this.tokenStorageService.getUser().roles.includes('ROLE_ADMIN');
-      this.showSecretaire = this.tokenStorageService.getUser().roles.includes('ROLE_SECRETAIRE');
-      this.scopedToManagedSections = !this.showAdmin && !this.showSecretaire;
-      if (this.scopedToManagedSections) {
-        this.choixSection = 'Toutes';
-        this.visuelselection = 'Mes sections';
-      } else if (this.tokenStorageService.getUser().username == "alodbasket@free.fr" || this.tokenStorageService.getUser().username == "laurence.basket@yahoo.com" || this.tokenStorageService.getUser().username == "xlcharonnat@yahoo.fr" || this.tokenStorageService.getUser().username == "c.rullie@free.fr") {
-        this.choixSection = "groupe#Basket"
-        this.visuelselection = "Basket"
-      } else {
-        this.choixSection = "Toutes"
-        this.visuelselection = "Toutes les adhésions"
-      }
+      this.scopedToManagedSections = !this.showAdmin;
+      this.visuelselection = this.toutesAdhesionsLabel;
     } else {
       this.router.navigate(['login']);
       return;
@@ -156,32 +132,40 @@ export class AdhesionsComponent implements OnInit {
 
     this.searchChanges.pipe(
       debounceTime(350),
-      distinctUntilChanged(),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe(() => this.applyFilters());
 
-    this.getAdhesion();
+    this.sectionManagement.sections().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: sections => {
+        this.managedSections = sections;
+        this.sectionFiltersLoading = false;
+        this.selectManagedSections();
+      },
+      error: () => {
+        this.loadder = false;
+        this.showError('Les sections affectées n’ont pas pu être chargées.');
+      }
+    });
     if (!this.scopedToManagedSections) {
       this.getActivites();
       this.getStatuses();
     } else {
       this.statusOptions = Array.from(new Set([...this.generalStatuses, ...this.basketStatuses])).sort();
-      this.sectionManagement.sections().subscribe({
-        next: sections => this.managedSections = sections,
-        error: () => this.showError('Les sections affectées n’ont pas pu être chargées.')
-      });
     }
   }
 
   loadder: boolean = true
 
   getAdhesion(resetPage: boolean = false) {
+    if (this.sectionFiltersLoading) return;
     if (resetPage) {
       this.page = 1;
     }
     this.loadder = true;
-    this.adhesionService.getPage({
+    this.pageRequest?.unsubscribe();
+    this.pageRequest = this.adhesionService.getPage({
       sections: this.choixSection,
+      sectionIds: this.selectedSectionIds,
       page: this.page - 1,
       size: this.pageSize,
       search: this.searchTerm.trim(),
@@ -190,7 +174,7 @@ export class AdhesionsComponent implements OnInit {
       documentsValidated: this.validDocumentSecretariat,
       flagged: this.flag,
       sort: `${this.sortField},${this.sortDirection}`
-    }, this.scopedToManagedSections).subscribe({
+    }, this.scopedToManagedSections).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (data) => {
         this.adhesions = data.content;
         this.totalElements = data.totalElements;
@@ -201,13 +185,19 @@ export class AdhesionsComponent implements OnInit {
       error: (error) => {
         console.log(error);
         this.loadder = false;
+        if (error.status === 403) {
+          this.adhesions = [];
+          this.totalElements = this.totalPages = 0;
+          void this.router.navigate(['/profil']);
+          return;
+        }
         this.showError(error.error?.message || error.message);
       }
     });
   }
 
-  onSearchChange(value: string) {
-    this.searchChanges.next(value.trim());
+  onSearchChange() {
+    this.searchChanges.next();
   }
 
   applyFilters() {
@@ -220,11 +210,18 @@ export class AdhesionsComponent implements OnInit {
     this.validPaiementSecretariat = null;
     this.validDocumentSecretariat = null;
     this.flag = null;
-    this.getAdhesion(true);
+    this.selectSection('Toutes', this.toutesAdhesionsLabel);
   }
 
-  selectSection(section: string, label: string) {
+  selectManagedSections(): void {
+    const label = this.managedSections.length > 1 ? 'Mes sections'
+      : (this.managedSections[0]?.nom ?? this.toutesAdhesionsLabel);
+    this.selectSection('Toutes', label, this.managedSections.map(section => section.id));
+  }
+
+  selectSection(section: string, label: string, sectionIds: number[] = []) {
     this.choixSection = section;
+    this.selectedSectionIds = sectionIds;
     this.visuelselection = label;
     this.getAdhesion(true);
   }
@@ -281,12 +278,17 @@ export class AdhesionsComponent implements OnInit {
   }
 
   get hasActiveFilters(): boolean {
-    return !!this.searchTerm.trim() || !!this.statutActuel || this.validPaiementSecretariat !== null
+    return this.choixSection !== 'Toutes' || this.selectedSectionIds.length > 0
+      || !!this.searchTerm.trim() || !!this.statutActuel || this.validPaiementSecretariat !== null
       || this.validDocumentSecretariat !== null || this.flag !== null;
   }
 
   statusesFor(adhesion: AdhesionLite): string[] {
     return adhesion.activite.section?.type === 'COMPETITION' ? this.basketStatuses : this.generalStatuses;
+  }
+
+  canEditAdhesion(adhesion: AdhesionLite): boolean {
+    return this.showAdmin || this.managedSections.some(section => section.id === adhesion.activite?.section?.id);
   }
 
   trackByAdhesion(index: number, adhesion: AdhesionLite): number {
@@ -417,7 +419,8 @@ export class AdhesionsComponent implements OnInit {
         adhesion.derniereVisites = data.derniereVisites || adhesion.derniereVisites;
         adhesion.validDocumentSecretariat = data.validDocumentSecretariat
         adhesion.validPaiementSecretariat = data.validPaiementSecretariat
-        adhesion.accords = data.accords
+        adhesion.accords = data.accords ?? [];
+        adhesion.dateChangementStatut = data.dateChangementStatut?.toString() ?? '';
         if (this.statutActuel && adhesion.statutActuel !== this.statutActuel) {
           this.reloadAfterFilteredMutation();
         }
@@ -514,7 +517,6 @@ export class AdhesionsComponent implements OnInit {
       }
     });
 
-    adhesion.paiements = adhesion.paiements.filter(paiement => paiement.id != paiementId)
   }
 
   updatePaiement(adhesion: AdhesionLite, paiement: Paiement) {

@@ -8,8 +8,8 @@ import { sectionListingAccessGuard } from './section-listing-access.guard';
 describe('Accès aux listes des référents de section', () => {
   let roles: string[];
   let managedSections: { id: number; nom: string; couleur: string }[];
-  const check = () => TestBed.runInInjectionContext(() => sectionListingAccessGuard(
-    {} as ActivatedRouteSnapshot, { url: '/adherents' } as RouterStateSnapshot
+  const check = (url = '/adherents') => TestBed.runInInjectionContext(() => sectionListingAccessGuard(
+    {} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot
   ));
 
   beforeEach(() => {
@@ -34,8 +34,14 @@ describe('Accès aux listes des référents de section', () => {
     expect(TestBed.inject(Router).serializeUrl(result as any)).toBe('/profil');
   });
 
-  it('préserve l’accès global de l’administration', () => {
+  it('exige une section affectée pour le mailing des sections, quel que soit le rôle', async () => {
+    const url = '/mail/sections';
+    const router = TestBed.inject(Router);
+    expect(router.serializeUrl(await firstValueFrom(check(url) as any) as any)).toBe('/profil');
     roles = ['ROLE_ADMIN'];
-    expect(check()).toBeTrue();
+    expect(router.serializeUrl(await firstValueFrom(check(url) as any) as any)).toBe('/profil');
+    roles = ['ROLE_USER'];
+    managedSections = [{ id: 4, nom: 'Basket', couleur: '#FFFFFF' }];
+    expect(await firstValueFrom(check(url) as any)).toBeTrue();
   });
 });

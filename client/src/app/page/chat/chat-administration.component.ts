@@ -2,11 +2,11 @@ import { Component, ElementRef, EventEmitter, HostListener, inject, Input, OnIni
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faPencilSquare, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
-import { ActiviteService } from '../../_services/activite.service';
+import { ActiviteCatalogue, ActiviteService } from '../../_services/activite.service';
 import { ParamService } from '../../_services/param.service';
 import { ManagedSection, SectionManagementService } from '../../_services/section-management.service';
 import { TokenStorageService } from '../../_services/token-storage.service';
-import { Activite, ChatConfiguration, ERole } from '../../models';
+import { ChatConfiguration, ERole } from '../../models';
 import { forkJoin, map, of } from 'rxjs';
 
 @Component({
@@ -31,7 +31,7 @@ export class ChatAdministrationComponent implements OnInit {
   readonly faTrash = faTrash;
   chats: ChatConfiguration[] = [];
   sections: { id?: number; nom: string }[] = [];
-  activites: Activite[] = [];
+  activites: ActiviteCatalogue[] = [];
   chatCreationVisible = false;
   nouveauChatNom = '';
   nouveauChatCible: ChatConfiguration['cible'] = 'ASSOCIATION';
@@ -45,7 +45,6 @@ export class ChatAdministrationComponent implements OnInit {
   chatEnEditionCibleId?: number;
   readonly rolesChat = [
     { code: ERole.ROLE_USER, libelle: 'Adhérents' },
-    { code: ERole.ROLE_SECRETAIRE, libelle: 'Secrétaires' },
     { code: ERole.ROLE_BUREAU, libelle: 'Bureau' },
     { code: ERole.ROLE_MEMBRECA, libelle: 'Membres du CA' },
     { code: ERole.ROLE_ADMIN, libelle: 'Administrateurs' },

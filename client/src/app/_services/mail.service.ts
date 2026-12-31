@@ -38,6 +38,12 @@ export interface AdherentNewsletterSubscription {
   representativeEmail: boolean;
 }
 
+export interface SectionMailActivity {
+  id: number;
+  nom: string;
+  horaire: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -104,5 +110,17 @@ export class MailService {
 
   getHistorique() {
     return this.http.get<Historique[]>(this.apiUrl + "/email/historique", { responseType: 'json' })
+  }
+
+  getSectionHistory(sectionId: number) {
+    return this.http.get<Historique[]>(`${this.apiUrl}/email/sections/${sectionId}/historique`);
+  }
+
+  getSectionActivities(sectionId: number) {
+    return this.http.get<SectionMailActivity[]>(`${this.apiUrl}/email/sections/${sectionId}/activities`);
+  }
+
+  sendSectionMail(sectionId: number, activityIds: number[], subject: string, text: string) {
+    return this.http.post<Historique>(`${this.apiUrl}/email/sections/${sectionId}`, { activityIds, subject, text });
   }
 }

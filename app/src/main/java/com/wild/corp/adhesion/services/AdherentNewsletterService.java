@@ -20,8 +20,8 @@ public class AdherentNewsletterService {
     public record Subscription(String email, NewsletterContactService.Status status,
                                boolean canModify, boolean canSubscribe, boolean representativeEmail) { }
     private record Context(User owner, boolean canModify, boolean staffEditor, boolean representativeEmail) { }
-    private static final Set<String> READ_ROLES = Set.of("ROLE_ADMIN", "ROLE_SECRETAIRE", "ROLE_BUREAU", "ROLE_MEMBRECA", "ROLE_MODERATOR");
-    private static final Set<String> WRITE_ROLES = Set.of("ROLE_ADMIN", "ROLE_SECRETAIRE");
+    private static final Set<String> READ_ROLES = Set.of("ROLE_ADMIN", "ROLE_BUREAU", "ROLE_MEMBRECA", "ROLE_MODERATOR");
+    private static final Set<String> WRITE_ROLES = Set.of("ROLE_ADMIN");
     private final AdherentRepository adherents;
     private final UserRepository users;
     private final NewsletterContactService contacts;

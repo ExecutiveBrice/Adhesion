@@ -6,7 +6,21 @@
     <div class="filter-field search-field">
       <label for="activite-search">Recherche</label>
       <input id="activite-search" type="search" class="form-control" [(ngModel)]="searchTerm"
-        (ngModelChange)="onSearchChange($event)" placeholder="Nom ou section">
+        (ngModelChange)="onSearchChange()" placeholder="Nom ou section">
+    </div>
+
+    <div class="filter-field">
+      <label for="activite-section">Section</label>
+      <select id="activite-section" class="form-select" [(ngModel)]="sectionFilter"
+        (ngModelChange)="applyFilters()" [disabled]="sectionFiltersLoading">
+        <option [ngValue]="null">Toutes les activités accessibles</option>
+        @if (managedSections.length > 1) {
+          <option [ngValue]="'managed'">Mes sections</option>
+        }
+        @for (section of sections; track section.id) {
+          <option [ngValue]="section.id">{{section.nom}}</option>
+        }
+      </select>
     </div>
 
     <div class="filter-field">
@@ -50,7 +64,7 @@
     </div>
 
     <button type="button" class="btn btn-outline-secondary reset-button" (click)="resetSearch()"
-    [disabled]="!hasActiveFilters">Réinitialiser</button>
+    [disabled]="sectionFiltersLoading || !hasActiveFilters">Réinitialiser</button>
   </div>
 
   <div class="table-toolbar">

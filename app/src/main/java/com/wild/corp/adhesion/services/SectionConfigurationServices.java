@@ -113,18 +113,11 @@ public class SectionConfigurationServices {
         if (referentUserIds == null) return;
         if (referentUserIds.stream().anyMatch(id -> id == null || id <= 0)
                 || new java.util.HashSet<>(referentUserIds).size() != referentUserIds.size()) {
-            throw configurationInvalide("Les référents de section sont invalides");
+            throw configurationInvalide("Les gestionnaires de section sont invalides");
         }
         var referents = users.findAllById(referentUserIds);
         if (referents.size() != referentUserIds.size()) {
-            throw configurationInvalide("Un référent de section est introuvable");
-        }
-        Set<Long> candidats = adherents.findReferentCandidates(section.getId(), STATUTS_EXCLUS).stream()
-                .filter(adherent -> adherent.getUser() != null)
-                .map(adherent -> adherent.getUser().getId())
-                .collect(java.util.stream.Collectors.toSet());
-        if (referents.stream().anyMatch(referent -> !candidats.contains(referent.getId()))) {
-            throw configurationInvalide("Un référent doit appartenir à une tribu inscrite dans cette section");
+            throw configurationInvalide("Un gestionnaire de section est introuvable");
         }
         section.getReferents().clear();
         section.getReferents().addAll(referents);

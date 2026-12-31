@@ -112,27 +112,39 @@ public class ChatService {
     }
 
     private boolean canRead(User user, Chat chat, List<Activite> linkedActivities) {
-        if (chat.getCible() == ChatTarget.EQUIPE) return chat.isActif() && onTeam(user, chat.getEquipe());
+        if (chat.getCible() == ChatTarget.EQUIPE) {
+            return chat.isActif() && !chat.getEquipe().isArchivee()
+                    && (managesSection(user, chat) || onTeam(user, chat.getEquipe()));
+        }
         // Links grant read access; explicit role grants apply independently, including ROLE_USER.
         return chat.getPermissions().stream().anyMatch(permission -> hasRole(user, permission))
+                || managesSection(user, chat)
                 || switch (chat.getCible()) {
-                    case SECTION -> chat.getSection().getReferents().stream().anyMatch(ref -> user.getId().equals(ref.getId()))
-                            || linkedActivities.stream().map(Activite::getSection)
+                    case SECTION -> linkedActivities.stream().map(Activite::getSection)
                             .anyMatch(section -> section != null && chat.getSection().getId().equals(section.getId()));
                     case ACTIVITE -> linkedActivities.stream()
                             .anyMatch(activity -> chat.getActivite().getId().equals(activity.getId()));
-                    case ASSOCIATION -> false;
-                    case EQUIPE -> false; // Team chats use their roster exclusively.
+                    case ASSOCIATION, EQUIPE -> false;
                 };
     }
 
     private boolean canWrite(User user, Chat chat) {
-        if (chat.getCible() == ChatTarget.EQUIPE) return onTeam(user, chat.getEquipe());
+        if (chat.getCible() == ChatTarget.EQUIPE) return true; // Writing also requires read access.
+        if (chat.getCible() == ChatTarget.ACTIVITE && managesSection(user, chat)) return true;
         return chat.getPermissions().stream().anyMatch(permission -> permission.isEcriture() && hasRole(user, permission));
     }
 
+    private boolean managesSection(User user, Chat chat) {
+        Section section = switch (chat.getCible()) {
+            case SECTION -> chat.getSection();
+            case ACTIVITE -> chat.getActivite().getSection();
+            case EQUIPE -> chat.getEquipe().getActivite().getSection();
+            case ASSOCIATION -> null;
+        };
+        return section != null && section.getReferents().stream().anyMatch(ref -> ref.getId().equals(user.getId()));
+    }
+
     private boolean onTeam(User user, Equipe team) {
-        if (team.isArchivee()) return false;
         return java.util.stream.Stream.concat(team.getEncadrants().stream(), team.getReferents().stream())
                 .anyMatch(person -> owns(user, person))
                 || team.getAffectations().stream()
@@ -157,16 +169,12 @@ public class ChatService {
             if (chat.getEquipe().getReferents().stream().anyMatch(person -> owns(user, person))) return "REFERENT_EQUIPE";
         }
         // The visual precedence is intentional: it follows the requested order.
-        if (user.getRoles().contains(ERole.ROLE_SECRETAIRE)) return "SECRETAIRE";
+        if (managesSection(user, chat)) return "REFERENT_SECTION";
         if (user.getRoles().contains(ERole.ROLE_MEMBRECA)) return "MEMBRECA";
         if (user.getRoles().contains(ERole.ROLE_ENCADRANT)) return "ENCADRANT";
         if (user.getAdherent() != null && chat.getCible() == ChatTarget.ACTIVITE
                 && chat.getActivite().getReferents().stream().anyMatch(ref -> ref.getId().equals(user.getAdherent().getId())))
             return "REFERENT_ACTIVITE";
-        Section section = chat.getCible() == ChatTarget.SECTION ? chat.getSection()
-                : chat.getCible() == ChatTarget.ACTIVITE ? chat.getActivite().getSection() : null;
-        if (section != null && section.getReferents().stream().anyMatch(ref -> ref.getId().equals(user.getId())))
-            return "REFERENT_SECTION";
         if (user.getRoles().contains(ERole.ROLE_COMMUNICATION_GLOBAL)) return "COMMUNICATION_GLOBAL";
         return null;
     }
